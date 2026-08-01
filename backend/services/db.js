@@ -168,6 +168,29 @@ function getBarSignal(symbol, timeframe, barTime, modelVersion) {
   return selectBarSignal.get(symbol, timeframe ?? null, barTime, modelVersion ?? null);
 }
 
+// Signals whose validity window has closed but which nobody has scored yet.
+//
+// Outcomes used to resolve only when someone opened that symbol's history, so a
+// signal for an instrument you didn't look at sat pending until its candles
+// aged out of the fetch window and became unjudgeable for ever.
+//
+// NEWEST first, deliberately. A large backlog of old rows is unjudgeable — the
+// candles that would decide them are gone — and ordering oldest-first spends
+// the whole batch on them while the recent, still-scoreable signals never get
+// reached. Sorted this way the sweep always works on what it can actually
+// resolve, and the dead tail is simply never revisited.
+const selectUnresolved = db.prepare(`
+  SELECT * FROM trading_signals
+  WHERE valid_until IS NOT NULL AND valid_until < ?
+    AND (outcome = 'pending' OR alt_outcome = 'pending')
+  ORDER BY valid_until DESC
+  LIMIT ?
+`);
+
+function getUnresolved(before, limit = 500) {
+  return selectUnresolved.all(before, limit);
+}
+
 function setOutcome(id, outcome, resolvedAt, resolvedBars) {
   updateOutcome.run(outcome, resolvedAt ?? null, resolvedBars ?? null, id);
 }
@@ -207,5 +230,5 @@ function safeParse(s) {
 
 module.exports = {
   db, storeCandles, storeSignal, setOutcome, setAltOutcome, getRecentSignals, getCandles,
-  getBarSignal,
+  getBarSignal, getUnresolved,
 };

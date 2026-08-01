@@ -60,7 +60,26 @@ router.get('/', async (_req, res) => {
     checks.push({ name: 'llm_provider', ok: false, detail: err.message });
   }
 
-  // 3. Timeframe validation is actually enforced (regression guard)
+  // 3. Outcome resolver — the record's completeness depends on it running
+  try {
+    const r = require('../services/outcomeResolver').getStats();
+    const row = db.db.prepare(`
+      SELECT SUM(outcome IN ('won','lost','expired','scratch')) done,
+             SUM(outcome = 'pending') pending, COUNT(*) total
+      FROM trading_signals`).get();
+    const pct = row.total ? Math.round(100 * row.done / row.total) : 0;
+    checks.push({
+      name: 'outcome_resolver',
+      ok: r.lastRun != null && !r.lastError,
+      detail: r.lastRun
+        ? `${pct}% of signals scored, ${row.pending} pending · ${r.resolved} resolved since boot`
+        : 'has not run yet (first sweep is 10s after start)',
+    });
+  } catch (err) {
+    checks.push({ name: 'outcome_resolver', ok: false, detail: err.message });
+  }
+
+  // 4. Timeframe validation is actually enforced (regression guard)
   try {
     const timing = require('../services/signalTiming');
     const rejects = !timing.isValidTimeframe('99z') && timing.isValidTimeframe('1h');

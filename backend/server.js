@@ -89,6 +89,11 @@ setInterval(() => {
   }
 }, REFRESH_MS);
 
+// Score signals whose window has closed, on a timer rather than only when
+// someone happens to open that symbol. Without it, outcomes for instruments you
+// don't view age out of the candle window and become unjudgeable for ever.
+require('./services/outcomeResolver').start();
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Tiyaa.ai backend on http://localhost:${PORT}`));
 
