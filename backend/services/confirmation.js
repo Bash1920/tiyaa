@@ -152,10 +152,27 @@ function buildConfirmation(rule) {
   // usable, on evidence too thin to justify that. Whether the strict gate is
   // real gets settled by the live record, not by choosing the flattering
   // backtest — /api/v1/track-record is what will answer it.
+  // Trend alignment is MANDATORY for TAKE in both modes.
+  //
+  // At a bare 6/7 the check that failed was the trend one ~38% of the time,
+  // which produced exactly the complaint that prompted this: a green BUY while
+  // price sat under both moving averages. Measured on 1h, BTC/ETH/XAU/SOL:
+  //     TAKE 6/7 as-is             n=961  36% win  +0.048R  [-0.029, +0.124]
+  //       of those, counter-trend  n=369  30% win  -0.062R
+  //     TAKE 6/7 + trend required  n=592  39% win  +0.117R  [+0.015, +0.218]
+  //     TAKE 7/7 (everything)      n= 76  39% win  +0.118R  [-0.168, +0.405]
+  // Held out-of-sample: +0.107R -> +0.236R. It also beats the 7/7 gate, which
+  // buys the same expectancy for an eighth of the signals.
+  //
+  // So one check may still fail — just not the one that decides whether you are
+  // trading with the market or against it.
+  const trendCheck = checks.find((c) => c.label === 'Trend alignment');
+  const trendOk = trendCheck ? trendCheck.pass : false;
+
   let verdict;
   if (!directional) verdict = 'no-setup';
   else if (VERDICT_MODE === 'strict') verdict = score === max ? 'take' : (fraction >= 4 / 7 ? 'consider' : 'skip');
-  else if (fraction >= 6 / 7) verdict = 'take';
+  else if (fraction >= 6 / 7 && trendOk) verdict = 'take';
   else if (fraction >= 4 / 7) verdict = 'consider';
   else verdict = 'skip';
 

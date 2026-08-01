@@ -34,7 +34,7 @@ forex.
 | Exit profile | `legacy` — stop 1.0×ATR, target 2.0×ATR, R:R 2.0 |
 | Set by | `TIYAA_EXITS=legacy` in the server environment |
 | Timeframe to trade | **1h only** |
-| Verdict mode | `original` (DEFAULT) — 7 checks, SMA20/50 trend, TAKE at 6/7 |
+| Verdict mode | `original` (DEFAULT) — 7 checks, SMA20/50 trend, TAKE at 6/7 **with trend alignment mandatory** |
 | Stricter option | `TIYAA_VERDICT=strict` — 8 checks, EMA trend + structure veto, TAKE at 8/8 |
 | External APIs | **none** — LLM and vision both removed; no keys to configure |
 | Challenger tracked | `v2` (stop 2.5 / target 1.5) via the A/B |
@@ -179,6 +179,8 @@ forgotten, and a second such footgun would be worse than the problem it solves.
 ## 6. Accepted and shipped
 
 | Change | Why |
+|---|---|
+| Trend alignment mandatory for TAKE | At a bare 6/7 the failing check was the trend one 38% of the time — a green BUY under both moving averages. Requiring it: +0.048R -> +0.117R [+0.015, +0.218], holding out-of-sample +0.107R -> +0.236R. Beats the 7/7 gate (+0.118R) with 8x the signals |
 |---|---|
 | Strict TAKE (8/8) | +0.014R → +0.356R when one failure is disallowed |
 | SMC structure as a veto | Signals against structure: −0.151R [−0.202, −0.099], excludes zero. Held out-of-sample: +0.052R IS → +0.056R OOS |
