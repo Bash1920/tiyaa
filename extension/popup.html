@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 320px; margin: 0; font: 13px/1.5 -apple-system, 'Segoe UI', sans-serif;
+           background: #0e1117; color: #e6e6e6; }
+    .wrap { padding: 12px; }
+    h1 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 6px; }
+    h1 .logo { color: #8ab4ff; }
+    .controls { display: flex; gap: 6px; margin-bottom: 10px; }
+    input, select, button { background: #1c2333; color: #e6e6e6; border: 1px solid #2f3b54;
+      border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+    input { flex: 1; min-width: 0; text-transform: uppercase; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: .5; cursor: default; }
+    .vision-btn { width: 100%; margin-bottom: 10px; background: #7c3aed; border-color: #7c3aed; }
+    .vision-btn:hover { background: #6d28d9; }
+    .llm-btn { width: 100%; margin-bottom: 10px; background: #0f766e; border-color: #0f766e; }
+    .llm-btn:hover { background: #115e59; }
+    .card { background: #131a26; border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+    .card-hd { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: #9aa4b2;
+      margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid #232a38; display: flex; gap: 6px; align-items: center; }
+    .card-hd .tag { font-size: 15px; }
+    .sig { display: flex; align-items: baseline; gap: 10px; }
+    .side { font-size: 22px; font-weight: 800; }
+    .BUY { color: #22c55e; } .SELL { color: #ef4444; } .HOLD, .ERROR { color: #eab308; }
+    .conf { color: #9aa4b2; }
+    .row { display: flex; justify-content: space-between; margin: 2px 0; }
+    .row .k { color: #9aa4b2; }
+    .reason { margin-top: 6px; color: #c3cad5; font-size: 11px; }
+    .timing { font-size: 11px; margin: 4px 0; display: flex; gap: 6px; align-items: center; }
+    .integ { font-size: 11px; margin: 6px 0; padding: 7px 9px; border-radius: 7px; line-height: 1.4; }
+    .integ.critical { background: #3a1212; border: 1px solid #7f1d1d; color: #fca5a5; }
+    .integ.warning { background: #3a2c08; border: 1px solid #78560a; color: #fcd34d; }
+    .integ.okstate { background: #0f2a1c; border: 1px solid #14532d; color: #6ee7b7; }
+    .integ.okstate b { color: #4ade80; }
+    .integ b { display: block; color: #fff; margin-bottom: 2px; }
+    .integ ul { margin: 3px 0 0; padding-left: 14px; }
+    .badge { font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 99px; text-transform: uppercase; }
+    .b-fresh { background: #14532d; color: #4ade80; }
+    .b-aging { background: #422006; color: #fbbf24; }
+    .b-late { background: #3a1212; color: #f87171; }
+    .b-expired, .b-untracked { background: #262b36; color: #9aa4b2; }
+    .b-won { background: #14532d; color: #4ade80; }
+    .b-lost { background: #3a1212; color: #f87171; }
+    .b-pending { background: #1c2333; color: #8ab4ff; }
+    .muted { color: #8b95a5; }
+    .preset { width: 100%; box-sizing: border-box; margin-bottom: 10px; background: #1c2333;
+      color: #e6e6e6; border: 1px solid #2f3b54; border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+    .cverdict { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+    .vbadge { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 6px; }
+    .cscore { font-size: 14px; font-weight: 700; }
+    .v-high { background: #14532d; color: #4ade80; }
+    .v-moderate { background: #422006; color: #fbbf24; }
+    .v-low { background: #3a1212; color: #fca5a5; }
+    .v-weak, .v-noSetup { background: #262b36; color: #9aa4b2; }
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li { display: flex; gap: 6px; align-items: baseline; font-size: 11px; padding: 2px 0; }
+    .checklist .mark { font-weight: 800; width: 12px; }
+    .checklist .pass .mark { color: #4ade80; } .checklist .fail .mark { color: #ef4444; }
+    .checklist .det { color: #6b7280; margin-left: auto; font-size: 10px; }
+    .variants { margin-top: 9px; border-top: 1px solid #232a38; padding-top: 7px; }
+    .variants h4 { font-size: 9px; letter-spacing: .05em; text-transform: uppercase;
+      color: #9aa4b2; margin: 0 0 5px; font-weight: 600; }
+    .vrow { display: flex; justify-content: space-between; gap: 6px; font-size: 10px;
+      padding: 2px 0; color: #c3cad5; font-variant-numeric: tabular-nums; }
+    .vrow.on { color: #fff; font-weight: 600; }
+    .vrow.on .vn::after { content: ' ← live'; color: #4ade80; font-weight: 500; }
+    .vrow .vn { min-width: 54px; }
+    .hist h2 { font-size: 12px; color: #9aa4b2; margin: 0 0 6px; }
+    .hist-item { display: flex; justify-content: space-between; font-size: 11px; padding: 3px 0;
+                 border-bottom: 1px solid #1c2333; }
+    .err { color: #f87171; font-size: 12px; margin-bottom: 8px; }
+    .status { font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }
+    .hidden { display: none; }
+    a { color: #8ab4ff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1><span class="logo">◆</span> Tiyaa.ai</h1>
+    <div class="controls">
+      <input id="symbol" placeholder="type or pick below…" spellcheck="false">
+      <select id="tf">
+        <option value="5m">5m</option><option value="15m">15m</option>
+        <option value="1h">1h</option><option value="1d">1d</option>
+      </select>
+      <button id="go">Analyze</button>
+    </div>
+    <select id="preset" class="preset">
+      <option value="">— pick a major instrument —</option>
+      <optgroup label="Crypto">
+        <option value="BTC-USD">BTC · Bitcoin</option>
+        <option value="ETH-USD">ETH · Ethereum</option>
+        <option value="SOL-USD">SOL · Solana</option>
+        <option value="BNB-USD">BNB</option>
+        <option value="XRP-USD">XRP</option>
+        <option value="DOGE-USD">DOGE</option>
+      </optgroup>
+      <optgroup label="Indian indices">
+        <option value="NIFTY">NIFTY 50</option>
+        <option value="BANKNIFTY">BANK NIFTY</option>
+        <option value="SENSEX">SENSEX</option>
+        <option value="FINNIFTY">FIN NIFTY</option>
+        <option value="NIFTYIT">NIFTY IT</option>
+        <option value="MIDCPNIFTY">MIDCAP NIFTY</option>
+      </optgroup>
+      <optgroup label="Indian stocks (NSE)">
+        <option value="NSE:RELIANCE">RELIANCE</option>
+        <option value="NSE:TCS">TCS</option>
+        <option value="NSE:INFY">INFOSYS</option>
+        <option value="NSE:HDFCBANK">HDFC BANK</option>
+        <option value="NSE:ICICIBANK">ICICI BANK</option>
+        <option value="NSE:SBIN">SBI</option>
+      </optgroup>
+      <optgroup label="Metals & energy">
+        <option value="XAUUSD">GOLD · XAUUSD (spot)</option>
+        <option value="GOLDFUT">GOLD · futures (GC=F)</option>
+        <option value="XAGUSD">SILVER · XAGUSD (futures)</option>
+        <option value="USOIL">CRUDE OIL · WTI (futures)</option>
+      </optgroup>
+      <optgroup label="Forex">
+        <option value="EURUSD">EUR/USD</option>
+        <option value="GBPUSD">GBP/USD</option>
+        <option value="USDJPY">USD/JPY</option>
+        <option value="AUDUSD">AUD/USD</option>
+      </optgroup>
+      <optgroup label="US stocks">
+        <option value="AAPL">APPLE</option>
+        <option value="TSLA">TESLA</option>
+        <option value="NVDA">NVIDIA</option>
+        <option value="MSFT">MICROSOFT</option>
+        <option value="AMZN">AMAZON</option>
+      </optgroup>
+      <optgroup label="US indices">
+        <option value="US500">S&amp;P 500</option>
+        <option value="US30">DOW JONES</option>
+        <option value="NAS100">NASDAQ 100</option>
+      </optgroup>
+    </select>
+    <button id="vision" class="vision-btn" title="Capture the visible page and let Claude read the chart image">
+      📷 Analyze visible chart with AI vision
+    </button>
+    <button id="llm" class="llm-btn" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">
+      🧠 LLM signal (experimental)
+    </button>
+    <div id="llmBox" class="variants hidden"></div>
+    <div class="err hidden" id="err"></div>
+    <div class="card hidden" id="confirm">
+      <div class="card-hd"><span class="tag">✅</span> Trade confirmation — you decide</div>
+      <div class="cverdict"><span class="vbadge" id="cBadge"></span><span id="cScore" class="cscore"></span></div>
+      <ul class="checklist" id="cList"></ul>
+      <div class="reason" id="cNote" style="color:#6b7280;font-size:10px;"></div>
+    </div>
+    <div class="card hidden" id="visionResult">
+      <div class="card-hd"><span class="tag">📷</span> AI vision — reads the chart image</div>
+      <div class="sig"><span class="side" id="vSide"></span><span class="conf" id="vConf"></span></div>
+      <div class="row"><span class="k">Trend</span><span id="vTrend"></span></div>
+      <div class="row"><span class="k">Entry / Target / Stop</span><span id="vLevels"></span></div>
+      <div class="reason" id="vNarrative"></div>
+      <div class="reason" id="vCaveats" style="color:#8b95a5"></div>
+      <div class="reason" id="vCost" style="color:#6b7280;font-size:10px"></div>
+    </div>
+    <div class="card hidden" id="result">
+      <div class="card-hd"><span class="tag">📊</span> Rule-based — indicators on live data</div>
+      <div class="sig"><span class="side" id="side"></span><span class="conf" id="conf"></span></div>
+      <div id="integrity" class="integ hidden"></div>
+      <div id="timing" class="timing"></div>
+      <div class="row"><span class="k">Entry</span><span id="entry"></span></div>
+      <div class="row"><span class="k">Target</span><span id="target"></span></div>
+      <div class="row"><span class="k">Stop loss</span><span id="stop"></span></div>
+      <div class="row"><span class="k">R:R · exit model</span><span id="rr"></span></div>
+      <div class="row"><span class="k">RSI</span><span id="rsi"></span></div>
+      <div class="reason" id="reason"></div>
+      <div id="variants" class="variants hidden"></div>
+    </div>
+    <div class="hist card hidden" id="hist">
+      <h2>Recent signals</h2>
+      <div id="histList"></div>
+    </div>
+    <div class="status">
+      <span id="backend">backend: checking…</span>
+      <span>educational only · not financial advice</span>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

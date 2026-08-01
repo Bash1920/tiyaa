@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Tiyaa.ai — Live Charts</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font: 14px/1.5 -apple-system, 'Segoe UI', sans-serif;
+           background: #0e1117; color: #e6e6e6; }
+    .wrap { max-width: 1000px; margin: 0 auto; }
+    h1 { font-size: 20px; display: flex; gap: 8px; align-items: center; margin: 0 0 4px; }
+    h1 .logo { color: #8ab4ff; }
+    .sub { color: #9aa4b2; margin-bottom: 16px; font-size: 13px; }
+    .controls { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+    input, select, button { background: #1c2333; color: #e6e6e6; border: 1px solid #2f3b54;
+      border-radius: 8px; padding: 9px 12px; font-size: 14px; }
+    input#symbol { width: 150px; text-transform: uppercase; }
+    button { cursor: pointer; font-weight: 600; }
+    #go { background: #2563eb; border-color: #2563eb; }
+    #go:hover { background: #1d4ed8; }
+    #vision { background: #7c3aed; border-color: #7c3aed; }
+    #vision:hover { background: #6d28d9; }
+    #compare { background: #0e7490; border-color: #0e7490; }
+    #compare:hover { background: #0c657c; }
+    #gear { background: #1c2333; }
+    #diag { background: #166534; border-color: #166534; }
+    #diag:hover { background: #14532d; }
+    .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
+    .dg .n { min-width:150px; color:#c3cad5; }
+    .dg .d { color:#8b95a5; font-size:11px; }
+    #diag { background: #166534; border-color: #166534; }
+    #diag:hover { background: #14532d; }
+    .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
+    .dg:first-child { border-top:none; }
+    .dg .n { min-width:150px; color:#c3cad5; }
+    .dg .d { color:#8b95a5; font-size:11px; }
+    button:disabled { opacity: .55; cursor: default; }
+    .quick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .quick button { background: #131a26; border-color: #2a2f3a; font-weight: 500; font-size: 12px; padding: 5px 10px; }
+    .quick button:hover { border-color: #3a4a6a; }
+    .chartbox { background: #131a26; border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .chart-title { font-weight: 700; font-size: 16px; }
+    .src { font-size: 11px; color: #6b7280; }
+    .src .live { color: #22c55e; }
+    canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
+    .card { background: #131a26; border: 1px solid #2a2f3a; border-radius: 12px; padding: 14px; }
+    .card h2 { font-size: 12px; color: #9aa4b2; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+    .sig { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+    .side { font-size: 26px; font-weight: 800; }
+    .BUY { color: #22c55e; } .SELL { color: #ef4444; } .HOLD, .ERROR { color: #eab308; }
+    .conf { color: #9aa4b2; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+    .cell { background: #0e1117; border-radius: 8px; padding: 7px; }
+    .cell .k { color: #9aa4b2; font-size: 10px; } .cell .v { font-size: 14px; font-weight: 600; }
+    .reason { color: #c3cad5; font-size: 12px; margin-top: 6px; }
+    .muted { color: #8b95a5; }
+    .pats { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
+    .pat { background: #1c2333; border: 1px solid #2f3b54; border-radius: 99px; padding: 2px 9px; font-size: 11px; color: #8ab4ff; }
+    .variants { margin-top: 12px; border-top: 1px solid #232a38; padding-top: 10px; }
+    .variants h4 { font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
+      color: #9aa4b2; margin: 0 0 7px; font-weight: 600; }
+    .vtbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .vtbl th { text-align: left; color: #6b7280; font-weight: 500; font-size: 10px;
+      text-transform: uppercase; letter-spacing: .04em; padding: 0 8px 5px 0; }
+    .vtbl td { padding: 4px 8px 4px 0; color: #c3cad5; font-variant-numeric: tabular-nums; }
+    .vtbl tr.active td { color: #fff; font-weight: 600; }
+    .vtbl tr.active td:first-child::after { content: ' ← live'; color: #4ade80; font-weight: 500; font-size: 10px; }
+    .err { color: #f87171; font-size: 13px; margin-bottom: 10px; min-height: 18px; }
+    .timing { font-size: 12px; margin: 4px 0 2px; display: flex; gap: 8px; align-items: center; }
+    .integ { font-size: 12px; margin: 8px 0; padding: 9px 11px; border-radius: 8px; line-height: 1.45; }
+    .integ.critical { background: #3a1212; border: 1px solid #7f1d1d; color: #fca5a5; }
+    .integ.warning  { background: #3a2c08; border: 1px solid #78560a; color: #fcd34d; }
+    .integ.okstate  { background: #0f2a1c; border: 1px solid #14532d; color: #6ee7b7; }
+    .integ.okstate b { color: #4ade80; }
+    .integ span { display: block; font-size: 11px; margin-top: 2px; }
+    .integ b { display: block; margin-bottom: 3px; color: #fff; font-size: 12.5px; }
+    .integ ul { margin: 4px 0 0; padding-left: 16px; }
+    .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; }
+    .b-fresh { background: #14532d; color: #4ade80; }
+    .b-aging { background: #422006; color: #fbbf24; }
+    .b-late  { background: #3a1212; color: #f87171; }
+    .b-expired { background: #262b36; color: #9aa4b2; }
+    .b-won { background: #14532d; color: #4ade80; }
+    .b-lost { background: #3a1212; color: #f87171; }
+    .b-pending { background: #1c2333; color: #8ab4ff; }
+    .b-untracked { background: #262b36; color: #9aa4b2; }
+    .otable { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .otable th { text-align: left; color: #6b7280; font-weight: 500; font-size: 10px; text-transform: uppercase; padding: 3px 6px; }
+    .otable td { padding: 4px 6px; border-top: 1px solid #1c2333; }
+    .verdict { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+    .vbadge { font-size: 16px; font-weight: 800; padding: 6px 14px; border-radius: 8px; letter-spacing: .02em; }
+    .v-high { background: #14532d; color: #4ade80; }
+    .v-moderate { background: #422006; color: #fbbf24; }
+    .v-low { background: #3a1212; color: #fca5a5; }
+    .v-weak, .v-noSetup { background: #262b36; color: #9aa4b2; }
+    .vscore { font-size: 20px; font-weight: 700; }
+    .vmeter { flex: 1; min-width: 120px; height: 8px; background: #0e1117; border-radius: 99px; overflow: hidden; }
+    .vmeter > span { display: block; height: 100%; }
+    .checklist { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+    @media (max-width: 720px) { .checklist { grid-template-columns: 1fr; } }
+    .checklist li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 3px 0; }
+    .checklist .mark { font-weight: 800; width: 16px; }
+    .checklist .pass .mark { color: #4ade80; } .checklist .fail .mark { color: #ef4444; }
+    .checklist .lbl { color: #e6e6e6; } .checklist .det { color: #6b7280; font-size: 11px; margin-left: auto; }
+    .hidden { display: none; }
+    .foot { color: #6b7280; font-size: 11px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1><span class="logo">◆</span> Tiyaa.ai — Live Charts</h1>
+    <div class="sub">First-party live candlestick charts. Crypto from Binance, stocks from Yahoo — no third-party site needed.
+      Rule-based signals are free; AI vision reads the chart image below.</div>
+
+    <div class="controls">
+      <input id="symbol" value="BTC-USD" spellcheck="false" placeholder="BTC-USD, AAPL…">
+      <select id="tf">
+        <option value="5m">5m</option><option value="15m" selected>15m</option>
+        <option value="1h">1h</option><option value="1d">1d</option>
+      </select>
+      <button id="go">Load chart</button>
+      <button id="vision">📷 Analyze chart with AI</button>
+      <button id="compare" title="Run this chart through Gemini AND Groq to compare">⚖️ Compare providers</button>
+      <button id="llm" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">🧠 LLM signal</button>
+      <button id="diag" title="Run a full system self-test">🩺 System check</button>
+      <button id="gear" title="API keys & provider">⚙️</button>
+      <label style="font-size:12px;color:#9aa4b2;display:flex;gap:5px;align-items:center;">
+        <input type="checkbox" id="auto" checked style="width:auto;"> auto-refresh
+      </label>
+    </div>
+    <div class="quick" id="quick"></div>
+
+    <!-- Settings panel: set both API keys + active provider (saved server-side, live) -->
+    <div class="card hidden" id="settings" style="margin-bottom:14px;">
+      <h2>Settings — AI vision keys &amp; provider</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <div style="font-size:12px;color:#9aa4b2;margin-bottom:4px;">Google Gemini key <span id="gemStatus" class="muted"></span></div>
+          <input id="geminiKey" type="password" placeholder="AIza…" style="width:100%;box-sizing:border-box;background:#0e1117;color:#e6e6e6;border:1px solid #2f3b54;border-radius:6px;padding:7px;">
+          <div class="muted" style="font-size:11px;margin-top:3px;">Free key → <a href="https://aistudio.google.com/apikey" target="_blank" style="color:#8ab4ff;">aistudio.google.com/apikey</a></div>
+        </div>
+        <div>
+          <div style="font-size:12px;color:#9aa4b2;margin-bottom:4px;">Groq key <span id="groqStatus" class="muted"></span></div>
+          <input id="groqKey" type="password" placeholder="gsk_…" style="width:100%;box-sizing:border-box;background:#0e1117;color:#e6e6e6;border:1px solid #2f3b54;border-radius:6px;padding:7px;">
+          <div class="muted" style="font-size:11px;margin-top:3px;">Free key → <a href="https://console.groq.com" target="_blank" style="color:#8ab4ff;">console.groq.com</a></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;">
+        <label style="font-size:12px;color:#9aa4b2;">Active provider
+          <select id="provider" style="margin-left:6px;">
+            <option value="auto">Auto</option>
+            <option value="gemini">Gemini</option>
+            <option value="groq">Groq</option>
+            <option value="claude">Claude (paid)</option>
+          </select>
+        </label>
+        <button id="saveSettings" style="margin:0;">Save</button>
+        <span id="settingsSaved" class="muted" style="font-size:12px;"></span>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:8px;">Keys are stored locally on your machine (backend/config.json, gitignored) and take effect immediately — no restart.</div>
+    </div>
+
+    <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
+      <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
+      <div id="diagBody" class="muted" style="font-size:12px;">Running…</div>
+    </div>
+
+    <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
+      <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
+      <div id="diagBody" class="muted" style="font-size:12px;">Running…</div>
+    </div>
+
+    <div class="err" id="err"></div>
+
+    <div class="chartbox">
+      <div class="chart-head">
+        <span class="chart-title" id="chartTitle">–</span>
+        <span class="src" id="src"></span>
+      </div>
+      <canvas id="chart" width="1600" height="640"></canvas>
+    </div>
+
+    <!-- Trade confirmation checklist (decision support, not advice) -->
+    <div class="card" id="confirmBox" style="margin-bottom:14px;">
+      <h2>Trade confirmation checklist <span class="muted" style="text-transform:none;font-size:11px;">— you decide, not the app</span></h2>
+      <div id="confirmBody" class="muted" style="font-size:12px;">Load a chart to run the checklist.</div>
+    </div>
+
+    <div class="cols">
+      <div class="card">
+        <h2>Rule-based signal (live data)</h2>
+        <div class="sig"><span class="side" id="rSide">…</span><span class="conf" id="rConf"></span></div>
+        <div id="rIntegrity" class="integ hidden"></div>
+        <div id="rTiming" class="timing"></div>
+        <div class="grid">
+          <div class="cell"><div class="k">Entry</div><div class="v" id="rEntry">–</div></div>
+          <div class="cell"><div class="k">Target</div><div class="v" id="rTarget">–</div></div>
+          <div class="cell"><div class="k">Stop</div><div class="v" id="rStop">–</div></div>
+          <div class="cell"><div class="k">RSI</div><div class="v" id="rRsi">–</div></div>
+          <div class="cell"><div class="k">R:R · exits</div><div class="v" id="rRR">–</div></div>
+        </div>
+        <div class="reason" id="rReason"></div>
+        <div class="pats" id="rPats"></div>
+        <div id="rVariants" class="variants hidden"></div>
+        <div id="llmBox" class="variants hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>AI vision read (chart image)</h2>
+        <div id="vEmpty" class="muted" style="font-size:12px;">Click “📷 Analyze chart with AI” to have the vision model read the candles above.</div>
+        <div id="vBody" class="hidden">
+          <div class="sig"><span class="side" id="vSide"></span><span class="conf" id="vConf"></span></div>
+          <div class="grid">
+            <div class="cell"><div class="k">Entry</div><div class="v" id="vEntry">–</div></div>
+            <div class="cell"><div class="k">Target</div><div class="v" id="vTarget">–</div></div>
+            <div class="cell"><div class="k">Stop</div><div class="v" id="vStop">–</div></div>
+            <div class="cell"><div class="k">Trend</div><div class="v" id="vTrend">–</div></div>
+          </div>
+          <div class="reason" id="vReason"></div>
+          <div class="reason muted" id="vCaveats"></div>
+          <div class="pats" id="vPats"></div>
+          <div class="reason muted" id="vMeta" style="font-size:10px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Signal history with outcomes (Won / Lost / Expired) -->
+    <div class="card" id="outcomesBox" style="margin-top:14px;">
+      <h2>Signal history &amp; outcomes <span class="muted" style="text-transform:none;font-size:11px;">— tracked to target / stop / expiry</span></h2>
+      <div id="outcomesList" class="muted" style="font-size:12px;">No tracked signals yet — load a chart to generate one.</div>
+    </div>
+
+    <!-- Provider comparison (Gemini vs Groq on the same chart) -->
+    <div class="card hidden" id="compareBox" style="margin-top:14px;">
+      <h2>Provider comparison — same chart, side by side</h2>
+      <div class="cols" id="compareCols"></div>
+    </div>
+
+    <div class="foot">
+      Educational tool only — not financial advice. Signals are technical analysis, not predictions.
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const fmt = (v) => v == null ? '–' : (+v >= 1000 ? (+v).toFixed(2) : (+v).toPrecision(5));
+    let candles = [], lastSource = '', refreshTimer = null;
+
+    // XAUUSD (spot gold) — not GC=F, whose futures premium puts every level
+    // ~1.5% away from what a spot chart shows.
+    const QUICK = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'AAPL', 'TSLA', 'NVDA', 'XAUUSD'];
+    $('quick').innerHTML = '';
+    for (const s of QUICK) {
+      const b = document.createElement('button');
+      b.textContent = s;
+      b.onclick = () => { $('symbol').value = s; load(); };
+      $('quick').appendChild(b);
+    }
+
+    function setErr(m) { $('err').textContent = m || ''; }
+
+    // ---- Candlestick renderer (canvas) ----
+    function drawChart() {
+      const cv = $('chart'), ctx = cv.getContext('2d');
+      const W = cv.width, H = cv.height, padL = 12, padR = 90, padT = 14, padB = 26;
+      ctx.fillStyle = '#0e1117'; ctx.fillRect(0, 0, W, H);
+      if (!candles.length) return;
+
+      const lows = candles.map(c => c.low), highs = candles.map(c => c.high);
+      let min = Math.min(...lows), max = Math.max(...highs);
+      const pad = (max - min) * 0.08 || 1; min -= pad; max += pad;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const x = i => padL + (i + 0.5) * (plotW / candles.length);
+      const y = p => padT + (max - p) / (max - min) * plotH;
+      const cw = Math.max(1, (plotW / candles.length) * 0.6);
+
+      // gridlines + price labels
+      ctx.strokeStyle = '#1c2333'; ctx.fillStyle = '#6b7280';
+      ctx.font = '18px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
+      for (let g = 0; g <= 4; g++) {
+        const p = max - (g / 4) * (max - min), yy = y(p);
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+        ctx.fillText(fmt(p), W - padR + 6, yy);
+      }
+      // candles
+      for (let i = 0; i < candles.length; i++) {
+        const c = candles[i], up = c.close >= c.open;
+        ctx.strokeStyle = ctx.fillStyle = up ? '#26a69a' : '#ef5350';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x(i), y(c.high)); ctx.lineTo(x(i), y(c.low)); ctx.stroke();
+        const yo = y(c.open), yc = y(c.close);
+        ctx.fillRect(x(i) - cw / 2, Math.min(yo, yc), cw, Math.max(1, Math.abs(yc - yo)));
+      }
+      // last price line
+      const last = candles.at(-1).close;
+      ctx.strokeStyle = '#8ab4ff'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y(last)); ctx.lineTo(W - padR, y(last)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    async function load() {
+      const symbol = $('symbol').value.trim().toUpperCase();
+      const tf = $('tf').value;
+      if (!symbol) return;
+      setErr('');
+      $('chartTitle').textContent = `${symbol} · ${tf}`;
+      try {
+        const res = await fetch(`/api/v1/market-data/${encodeURIComponent(symbol)}?timeframe=${tf}&limit=150`);
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.details || body.error);
+        candles = body.data;
+        lastSource = body.source || 'yahoo';
+        $('src').innerHTML = `${candles.length} candles · <span class="live">● ${lastSource === 'binance' ? 'Binance live' : 'Yahoo'}</span>`;
+        drawChart();
+        loadRules(symbol, tf);
+      } catch (e) {
+        setErr('Chart load failed: ' + e.message);
+      }
+    }
+
+    async function loadRules(symbol, tf) {
+      try {
+        const res = await fetch('/api/v1/analysis/analyze-chart', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol, timeframe: tf }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.details || body.error);
+        const s = body.data;
+        $('rSide').textContent = s.signal; $('rSide').className = 'side ' + s.signal;
+        $('rConf').textContent = `${s.confidence}% · ${s.candles_analyzed} candles`;
+        $('rEntry').textContent = fmt(s.entry_price); $('rTarget').textContent = fmt(s.target_price);
+        $('rStop').textContent = fmt(s.stop_loss); $('rRsi').textContent = s.indicators?.rsi ?? '–';
+        // Name the active exit profile on the signal itself — otherwise the only
+        // way to tell which exits produced these levels is to divide them.
+        $('rRR').textContent = s.risk_reward_ratio != null
+          ? `${s.risk_reward_ratio}  ·  ${s.exit_profile || '?'}` : '–';
+        renderVariants(s);
+        $('rReason').textContent = s.reason || '';
+        $('rPats').innerHTML = '';
+        for (const p of [...new Set(s.patterns_detected || [])]) {
+          const c = document.createElement('span'); c.className = 'pat'; c.textContent = p; $('rPats').appendChild(c);
+        }
+        renderTiming(s);
+        renderIntegrity(s.integrity);
+        renderConfirmation(s.confirmation);
+        loadOutcomes(symbol, tf);
+      } catch (e) { $('rReason').textContent = 'rules error: ' + e.message; }
+    }
+
+    const VERDICT = {
+      take: { cls: 'v-high', txt: '🟢 TAKE', bar: '#22c55e', sub: 'conditions align — the kind of setup that historically performed best' },
+      consider: { cls: 'v-moderate', txt: '🟡 CONSIDER', bar: '#eab308', sub: 'mixed — some conditions support, some don’t' },
+      skip: { cls: 'v-weak', txt: '⚪ SKIP', bar: '#6b7280', sub: 'weak — the kind of setup that historically lost' },
+      'no-setup': { cls: 'v-noSetup', txt: 'NO SETUP (HOLD)', bar: '#6b7280', sub: 'engine sees no directional edge' },
+    };
+    function renderConfirmation(c) {
+      const el = $('confirmBody');
+      if (!c) { el.innerHTML = '<span class="muted">No confirmation available.</span>'; return; }
+      const v = VERDICT[c.verdict] || VERDICT.skip;
+      const items = c.checks.map(chk => `
+        <li class="${chk.pass ? 'pass' : 'fail'}">
+          <span class="mark">${chk.pass ? '✓' : '✕'}</span>
+          <span class="lbl">${chk.label}</span>
+          <span class="det">${chk.det ?? chk.detail}</span>
+        </li>`).join('');
+      el.innerHTML = `
+        <div class="verdict">
+          <span class="vbadge ${v.cls}">${v.txt}</span>
+          <span class="vscore">${c.score}/${c.max} conditions</span>
+          <span class="vmeter"><span style="width:${c.percent}%;background:${v.bar};"></span></span>
+        </div>
+        <div class="muted" style="font-size:11px;margin:2px 0 8px;">${v.sub}</div>
+        <ul class="checklist">${items}</ul>
+        <div class="muted" style="font-size:11px;margin-top:10px;">${c.note}</div>`;
+    }
+
+    const FRESH_LABEL = { fresh: 'Fresh', aging: 'Aging', late: 'Late entry', expired: 'Expired' };
+    function renderIntegrity(ig) {
+      const el = $('rIntegrity');
+      el.classList.remove('hidden');
+      if (!ig) { el.className = 'integ warning'; el.innerHTML = '<b>\u26A0 Integrity monitor did not run</b>'; return; }
+      const bad = ig.issues.filter(i => i.severity !== 'info');
+      if (!bad.length) {
+        // Show a positive result so you can SEE the monitor is running.
+        el.className = 'integ okstate';
+        el.innerHTML = '<b>\u2713 Signal integrity: all checks passed</b>' +
+          '<span style="opacity:.75">Data live \u00b7 indicators valid \u00b7 levels correct \u00b7 timing active</span>';
+        return;
+      }
+      el.className = 'integ ' + ig.status;
+      const head = ig.status === 'critical'
+        ? '\u26A0 Do not act on this signal'
+        : '\u26A0 Signal is usable but degraded';
+      el.innerHTML = `<b>${head}</b><ul>` +
+        bad.map(i => `<li>${i.message}${i.detail ? ` <span style="opacity:.7">(${i.detail})</span>` : ''}</li>`).join('') +
+        '</ul>';
+    }
+
+    function renderTiming(s) {
+      const el = $('rTiming'); el.innerHTML = '';
+      if (!s.freshness || s.freshness === 'untracked') { el.innerHTML = '<span class="muted" style="font-size:11px;">HOLD — no active trade window</span>'; return; }
+      const badge = `<span class="badge b-${s.freshness}">${FRESH_LABEL[s.freshness] || s.freshness}</span>`;
+      const until = s.valid_until_iso ? new Date(s.valid_until_iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const left = s.ms_left != null ? `${Math.max(0, Math.round(s.ms_left / 60000))} min (${s.bars_left ?? '?'} bars) left` : '';
+      el.innerHTML = `${badge} <span class="muted">valid until ${until} · ${left}</span>`;
+    }
+
+    async function loadOutcomes(symbol, tf) {
+      try {
+        const r = await (await fetch(`/api/v1/signals/${encodeURIComponent(symbol)}?timeframe=${tf}&limit=12`)).json();
+        const rows = (r.data || []).filter(s => s.signal_type !== 'HOLD');
+        if (!rows.length) { $('outcomesList').innerHTML = '<span class="muted" style="font-size:12px;">No tracked signals yet for this symbol/timeframe.</span>'; return; }
+        const body = rows.map(s => {
+          const t = (s.created_at || '').replace('T', ' ').slice(5, 16);
+          const oc = s.outcome || 'pending';
+          const status = `<span class="badge b-${oc}">${oc}</span>`;
+          const bars = s.resolved_bars != null ? `${s.resolved_bars} bars` : (oc === 'pending' ? `${s.bars_left ?? '?'} left` : '');
+          return `<tr><td>${t}</td><td><span class="${s.signal_type}" style="font-weight:700;">${s.signal_type}</span></td>
+            <td>${s.confidence ?? '–'}%</td><td>${fmt(s.entry_price)}</td><td>${status}</td><td class="muted">${bars}</td></tr>`;
+        }).join('');
+        $('outcomesList').innerHTML = `<table class="otable"><thead><tr>
+          <th>Time</th><th>Signal</th><th>Conf</th><th>Entry</th><th>Outcome</th><th>Bars</th></tr></thead><tbody>${body}</tbody></table>`;
+      } catch { /* leave placeholder */ }
+    }
+
+    async function analyzeVision() {
+      if (!candles.length) { setErr('Load a chart first.'); return; }
+      const btn = $('vision'); btn.disabled = true; btn.textContent = '📷 AI is reading…'; setErr('');
+      try {
+        // Capture just our clean chart canvas — small, chart-only image.
+        const image = $('chart').toDataURL('image/jpeg', 0.85);
+        const res = await fetch('/api/v1/analysis/analyze-image', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image, symbol: $('symbol').value.trim().toUpperCase(),
+            timeframe: $('tf').value, includeRules: false,
+          }),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.details || body.error);
+        const v = body.data.vision;
+        $('vEmpty').classList.add('hidden'); $('vBody').classList.remove('hidden');
+        $('vSide').textContent = v.signal; $('vSide').className = 'side ' + v.signal;
+        $('vConf').textContent = `${v.confidence}% confidence`;
+        $('vEntry').textContent = fmt(v.entry_price); $('vTarget').textContent = fmt(v.target_price);
+        $('vStop').textContent = fmt(v.stop_loss); $('vTrend').textContent = v.trend;
+        $('vReason').textContent = v.narrative || '';
+        $('vCaveats').textContent = v.caveats ? 'Caveats: ' + v.caveats : '';
+        $('vPats').innerHTML = '';
+        for (const p of [...new Set(v.patterns_detected || [])]) {
+          const c = document.createElement('span'); c.className = 'pat'; c.textContent = p; $('vPats').appendChild(c);
+        }
+        $('vMeta').textContent = `${v.model_version} · ${v.usage?.input_tokens ?? '?'} in / ${v.usage?.output_tokens ?? '?'} out tokens`;
+      } catch (e) {
+        setErr('AI vision: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = '📷 Analyze chart with AI';
+      }
+    }
+
+    function scheduleRefresh() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      if ($('auto').checked) refreshTimer = setInterval(load, 20_000);
+    }
+
+    // ---- Settings (API keys + provider) ----
+    async function loadSettings() {
+      try {
+        const s = (await (await fetch('/api/v1/settings')).json()).data;
+        $('provider').value = s.provider || 'auto';
+        $('gemStatus').textContent = s.gemini.set ? `✓ set (${s.gemini.hint})` : '— not set';
+        $('groqStatus').textContent = s.groq.set ? `✓ set (${s.groq.hint})` : '— not set';
+        $('geminiKey').placeholder = s.gemini.set ? '•••• saved — leave blank to keep' : 'AIza…';
+        $('groqKey').placeholder = s.groq.set ? '•••• saved — leave blank to keep' : 'gsk_…';
+      } catch { /* backend not reachable */ }
+    }
+
+    async function saveSettings() {
+      const patch = { visionProvider: $('provider').value };
+      if ($('geminiKey').value.trim()) patch.geminiApiKey = $('geminiKey').value.trim();
+      if ($('groqKey').value.trim()) patch.groqApiKey = $('groqKey').value.trim();
+      await fetch('/api/v1/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+      });
+      $('geminiKey').value = ''; $('groqKey').value = '';
+      $('settingsSaved').textContent = 'Saved ✓'; setTimeout(() => ($('settingsSaved').textContent = ''), 1800);
+      loadSettings();
+    }
+
+    // ---- Compare providers on the same chart image ----
+    function renderVisionInto(container, label, v, err) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      if (err) {
+        card.innerHTML = `<h2>${label}</h2><div class="err">${err}</div>`;
+      } else {
+        const pats = [...new Set(v.patterns_detected || [])].map(p => `<span class="pat">${p}</span>`).join('');
+        card.innerHTML = `<h2>${label} · ${v.model_version.replace('vision:', '')}</h2>
+          <div class="sig"><span class="side ${v.signal}">${v.signal}</span><span class="conf">${v.confidence}% · ${v.trend}</span></div>
+          <div class="grid">
+            <div class="cell"><div class="k">Entry</div><div class="v">${fmt(v.entry_price)}</div></div>
+            <div class="cell"><div class="k">Target</div><div class="v">${fmt(v.target_price)}</div></div>
+            <div class="cell"><div class="k">Stop</div><div class="v">${fmt(v.stop_loss)}</div></div>
+            <div class="cell"><div class="k">Tokens</div><div class="v" style="font-size:12px;">${v.usage?.input_tokens ?? '?'}/${v.usage?.output_tokens ?? '?'}</div></div>
+          </div>
+          <div class="reason">${v.narrative || ''}</div>
+          <div class="pats">${pats}</div>`;
+      }
+      container.appendChild(card);
+    }
+
+    async function runProvider(image, provider) {
+      const res = await fetch('/api/v1/analysis/analyze-image', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image, symbol: $('symbol').value.trim().toUpperCase(), timeframe: $('tf').value, includeRules: false, provider }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.details || body.error);
+      return body.data.vision;
+    }
+
+    async function compareProviders() {
+      if (!candles.length) { setErr('Load a chart first.'); return; }
+      const btn = $('compare'); btn.disabled = true; btn.textContent = '⚖️ Comparing…'; setErr('');
+      $('compareBox').classList.remove('hidden');
+      $('compareCols').innerHTML = '<div class="muted" style="padding:8px;">Running Gemini and Groq on this chart…</div>';
+      const image = $('chart').toDataURL('image/jpeg', 0.85);
+      const results = await Promise.allSettled([runProvider(image, 'gemini'), runProvider(image, 'groq')]);
+      $('compareCols').innerHTML = '';
+      const labels = ['Gemini', 'Groq'];
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') renderVisionInto($('compareCols'), labels[i], r.value);
+        else renderVisionInto($('compareCols'), labels[i], null, r.reason.message);
+      });
+      btn.disabled = false; btn.textContent = '⚖️ Compare providers';
+    }
+
+    $('go').onclick = load;
+    $('vision').onclick = analyzeVision;
+    $('compare').onclick = compareProviders;
+    async function runDiagnostics() {
+      const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
+      $('diagBox').classList.remove('hidden');
+      $('diagBody').innerHTML = '<span class="muted">Running system checks and live signal probes…</span>';
+      try {
+        const r = await (await fetch('/api/v1/diagnostics')).json();
+        const badge = { healthy: ['#14532d', '#4ade80', 'HEALTHY'],
+                        degraded: ['#422006', '#fbbf24', 'DEGRADED'],
+                        action_needed: ['#3a1212', '#f87171', 'ACTION NEEDED'] }[r.overall];
+        let html = `<div style="margin-bottom:8px;"><span style="background:${badge[0]};color:${badge[1]};padding:4px 10px;border-radius:6px;font-weight:800;font-size:12px;">${badge[2]}</span>
+          <span class="muted" style="margin-left:10px;">${r.summary.system_checks} system \u00b7 ${r.summary.signal_probes} data feeds</span></div>`;
+        for (const c of r.checks) {
+          html += `<div class="dg"><span>${c.ok ? '\u2705' : '\u274C'}</span><span class="n">${c.name.replace(/_/g,' ')}</span><span class="d">${c.detail}</span></div>`;
+        }
+        for (const p of r.probes) {
+          const icon = p.ok && p.status === 'ok' ? '\u2705' : (p.ok ? '\u26A0\uFE0F' : '\u274C');
+          const iss = (p.issues || []).map(i => i.message).join(' ');
+          html += `<div class="dg"><span>${icon}</span><span class="n">${p.symbol}</span><span class="d">${iss || p.label + ' \u2014 signal ' + (p.signal || '?')}</span></div>`;
+        }
+        html += `<div class="muted" style="font-size:10px;margin-top:8px;">checked ${new Date(r.checked_at).toLocaleTimeString()}</div>`;
+        $('diagBody').innerHTML = html;
+      } catch (e) {
+        $('diagBody').innerHTML = `<span style="color:#f87171">System check failed: ${e.message}</span>`;
+      } finally { btn.disabled = false; btn.textContent = '🩺 System check'; }
+    }
+    $('diag').onclick = runDiagnostics;
+    async function runDiagnostics() {
+      const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
+      $('diagBox').classList.remove('hidden');
+      $('diagBody').innerHTML = '<span class="muted">Running system checks and live data-feed probes…</span>';
+      try {
+        const r = await (await fetch('/api/v1/diagnostics')).json();
+        const b = { healthy:['#14532d','#4ade80','HEALTHY'], degraded:['#422006','#fbbf24','DEGRADED'],
+                    action_needed:['#3a1212','#f87171','ACTION NEEDED'] }[r.overall];
+        let h = `<div style="margin-bottom:8px;"><span style="background:${b[0]};color:${b[1]};padding:4px 10px;border-radius:6px;font-weight:800;font-size:12px;">${b[2]}</span>`
+              + `<span class="muted" style="margin-left:10px;">${r.summary.system_checks} system · ${r.summary.signal_probes} data feeds</span></div>`;
+        for (const c of r.checks)
+          h += `<div class="dg"><span>${c.ok?'✅':'❌'}</span><span class="n">${c.name.replace(/_/g,' ')}</span><span class="d">${c.detail}</span></div>`;
+        for (const p of r.probes) {
+          const ic = p.ok && p.status==='ok' ? '✅' : (p.ok ? '⚠️' : '❌');
+          const iss = (p.issues||[]).map(i=>i.message).join(' ');
+          // Always show the probed timeframe. Without it a 1h probe reading BUY
+          // next to a 15m chart reading SELL looks like a contradiction, when
+          // they are simply two different timeframes.
+          h += `<div class="dg"><span>${ic}</span><span class="n">${p.symbol} <span class="muted" style="font-weight:400">${p.timeframe||''}</span></span>`
+             + `<span class="d">${iss || p.label+' — signal '+(p.signal||'?')+(p.timeframe?' on '+p.timeframe:'')}</span></div>`;
+        }
+        h += `<div class="muted" style="font-size:10px;margin-top:8px;">checked ${new Date(r.checked_at).toLocaleTimeString()}</div>`;
+        $('diagBody').innerHTML = h;
+      } catch (e) {
+        $('diagBody').innerHTML = `<span style="color:#f87171">System check failed: ${e.message}</span>`;
+      } finally { btn.disabled=false; btn.textContent='🩺 System check'; }
+    }
+    // Both exit models on the SAME signal, side by side. Direction, entry and
+    // confidence are shared — only where the target and stop sit differs, which
+    // is exactly what is being compared. Both are tracked live; the scorecard
+    // is at /api/v1/ab-test.
+    const PROFILE_NOTE = {
+      v2: 'wide stop, near target — wins often, small wins',
+      legacy: 'tight stop, far target — wins rarely, big wins',
+    };
+    function renderVariants(s) {
+      const box = $('rVariants');
+      const v = s.exit_variants;
+      if (!v || !['BUY', 'SELL'].includes(s.signal)) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      const e = s.entry_price;
+      const rows = Object.entries(v).map(([name, p]) => {
+        const tDist = Math.abs(p.target_price - e);
+        const sDist = Math.abs(p.stop_loss - e);
+        const live = name === s.exit_profile;
+        return `<tr class="${live ? 'active' : ''}">`
+          + `<td>${name}</td><td>${fmt(p.target_price)}</td><td>${fmt(p.stop_loss)}</td>`
+          + `<td>${p.risk_reward_ratio}</td>`
+          + `<td class="muted">+${tDist.toFixed(tDist < 1 ? 5 : 2)} / −${sDist.toFixed(sDist < 1 ? 5 : 2)}</td>`
+          + `<td class="muted" style="font-size:11px">${PROFILE_NOTE[name] || ''}</td></tr>`;
+      }).join('');
+      // Name the shared entry explicitly. Listing only target and stop per model
+      // reads as though each model has its own entry, or none at all — the entry
+      // is decided by the rule engine and is the same for both.
+      box.innerHTML = `<h4>Exit models — both enter ${s.signal} at ${fmt(e)}; only exits differ</h4>`
+        + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
+        + '<th>model</th><th>target</th><th>stop</th><th>R:R</th><th>distance</th><th>character</th>'
+        + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
+        + '<div class="muted" style="font-size:10px;margin-top:7px">'
+        + 'Both are scored on every signal. <a href="/api/v1/ab-test" target="_blank">See the running scorecard →</a></div>';
+    }
+
+    // LLM signal, run head-to-head with the rule engine on the same bar and the
+    // same entry. Both are recorded, so the comparison accumulates whether or
+    // not you act on either. Never wired to auto-refresh: it costs an API call.
+    async function runLlmSignal() {
+      const btn = $('llm');
+      const box = $('llmBox');
+      btn.disabled = true; btn.textContent = '🧠 asking…';
+      box.classList.remove('hidden');
+      box.innerHTML = '<span class="muted" style="font-size:12px">Asking the model…</span>';
+      try {
+        const res = await fetch('/api/v1/analysis/llm-signal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol: $('symbol').value.trim().toUpperCase(), timeframe: $('tf').value }),
+        });
+        const body = await res.json();
+        if (!body.success) throw new Error(body.details || body.error || 'failed');
+        const { llm, rules, agree } = body.data;
+        const row = (name, s, cls) => `<div class="vrow"><span class="vn">${name}</span>`
+          + `<span class="${cls}">${s.signal}</span><span>${s.confidence}%</span>`
+          + `<span>T ${fmt(s.target_price)}</span><span>S ${fmt(s.stop_loss)}</span></div>`;
+        box.innerHTML = `<h4>LLM vs rules — same bar, entry ${fmt(llm.entry_price)}</h4>`
+          + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
+          + '<th>engine</th><th>signal</th><th>conf</th><th>target</th><th>stop</th></tr></thead><tbody>'
+          + `<tr><td>LLM</td><td class="${llm.signal}">${llm.signal}</td><td>${llm.confidence}%</td>`
+          + `<td>${fmt(llm.target_price)}</td><td>${fmt(llm.stop_loss)}</td></tr>`
+          + `<tr><td>rules</td><td class="${rules.signal}">${rules.signal}</td><td>${rules.confidence}%</td>`
+          + `<td>${fmt(rules.target_price)}</td><td>${fmt(rules.stop_loss)}</td></tr>`
+          + '</tbody></table></div>'
+          + `<div style="margin-top:6px;font-size:12px;color:${agree ? '#4ade80' : '#fbbf24'}">`
+          + `${agree ? '✓ both engines agree' : '⚠ engines disagree — neither is validated, treat as unresolved'}</div>`
+          + `<div class="muted" style="font-size:11px;margin-top:4px">${llm.reason || ''}</div>`
+          + `<div class="muted" style="font-size:10px;margin-top:6px">${llm.model_version} · recorded for comparison · `
+          + '<a href="/api/v1/engine-compare" target="_blank">scorecard →</a><br>'
+          + 'No validated track record yet — this model cannot be backtested honestly.</div>';
+      } catch (e) {
+        box.innerHTML = `<span style="color:#f87171;font-size:12px">LLM signal failed: ${e.message}</span>`;
+      } finally { btn.disabled = false; btn.textContent = '🧠 LLM signal'; }
+    }
+    $('llm').onclick = runLlmSignal;
+
+    $('diag').onclick = runDiagnostics;
+    $('gear').onclick = () => { $('settings').classList.toggle('hidden'); loadSettings(); };
+    $('saveSettings').onclick = saveSettings;
+    $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && load());
+    $('tf').onchange = load;
+    $('auto').onchange = scheduleRefresh;
+
+    loadSettings();
+    load();
+    scheduleRefresh();
+  </script>
+</body>
+</html>

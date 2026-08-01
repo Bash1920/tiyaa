@@ -1,0 +1,42 @@
+{
+  "manifest_version": 3,
+  "name": "Tiyaa.ai",
+  "description": "AI-powered stock chart analysis: patterns, indicators, and trade signals overlaid on trading sites. Educational use only.",
+  "version": "1.0.0",
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://localhost:3000/*"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.tradingview.com/*",
+        "https://finance.yahoo.com/*",
+        "https://www.google.com/finance/*",
+        "https://*.investing.com/*",
+        "https://*.stockcharts.com/*"
+      ],
+      "js": ["contentScript.js"],
+      "css": ["contentStyle.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  }
+}

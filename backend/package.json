@@ -1,0 +1,19 @@
+{
+  "name": "tiyaa-ai-backend",
+  "version": "1.0.0",
+  "description": "AI stock chart analysis backend (Tiyaa.ai)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.112.3",
+    "cors": "^2.8.5",
+    "express": "^4.19.0",
+    "ws": "^8.18.0"
+  }
+}

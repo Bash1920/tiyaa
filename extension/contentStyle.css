@@ -1,0 +1,3 @@
+/* Panel styles live inside the shadow DOM (contentScript.js); this file
+   exists to keep the manifest contract and for any page-level tweaks. */
+#tiyaa-root { all: initial; }

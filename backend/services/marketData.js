@@ -1,0 +1,220 @@
+// Live OHLCV from two free, keyless sources:
+//   - Binance  (crypto, e.g. BTC-USD): genuinely live klines, no rate hassle
+//   - Yahoo    (stocks/indices/futures): everything else
+// Normalizes to {time(ms), open, high, low, close, volume}.
+const db = require('./db');
+
+const RANGE_FOR_INTERVAL = {
+  '1m': '1d', '2m': '5d', '5m': '5d', '15m': '5d', '30m': '1mo',
+  '60m': '1mo', '1h': '1mo', '1d': '6mo', '1wk': '2y',
+};
+
+// Our timeframe -> Binance interval
+const BINANCE_INTERVAL = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '1d': '1d' };
+
+const cache = new Map(); // key -> {at, candles}
+const CACHE_TTL_MS = 15_000;
+
+// TradingView-style symbols that neither Binance nor Yahoo resolve directly,
+// mapped to a ticker one of our sources returns intraday data for.
+//
+// A proxy is only acceptable when its PRICES are usable, not merely when its
+// shape correlates. Silver/oil still route to futures (SI=F, CL=F) because no
+// keyless spot feed exists for them — the integrity monitor flags those so the
+// basis is never a silent surprise. Gold has a spot-accurate option and uses it.
+const SYMBOL_ALIASES = {
+  // Gold: XAUUSD means SPOT gold, and that is what a TradingView XAUUSD chart
+  // shows. GC=F is a dated futures contract carrying a ~1.5% premium, so
+  // levels computed on it are unusable on a spot chart. Route the spot names
+  // to PAXG (24/7, ~0.1% tracking) and keep the futures reachable explicitly.
+  XAUUSD: 'PAXGUSDT', XAU: 'PAXGUSDT', GOLD: 'PAXGUSDT', XAUUSDT: 'PAXGUSDT',
+  GOLDFUT: 'GC=F', XAUFUT: 'GC=F', GCF: 'GC=F',
+  // Silver/oil have no keyless spot feed — these stay on futures, and the
+  // integrity monitor flags the basis so it is never silently wrong.
+  XAGUSD: 'SI=F', XAG: 'SI=F', SILVER: 'SI=F',
+  WTIUSD: 'CL=F', USOIL: 'CL=F', USOUSD: 'CL=F', UKOIL: 'BZ=F', UKOUSD: 'BZ=F',
+  US30: '^DJI', DJI: '^DJI', US500: '^GSPC', SPX500: '^GSPC', SPX: '^GSPC',
+  NAS100: '^IXIC', US100: '^IXIC', NDX: '^IXIC', US2000: '^RUT',
+  EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'JPY=X', USDCAD: 'CAD=X',
+  AUDUSD: 'AUDUSD=X', NZDUSD: 'NZDUSD=X', USDCHF: 'CHF=X', EURGBP: 'EURGBP=X',
+
+  // --- Indian market (NSE / BSE) ---
+  NIFTY: '^NSEI', NIFTY50: '^NSEI', NIFTY_50: '^NSEI', CNXNIFTY: '^NSEI', NSEI: '^NSEI',
+  BANKNIFTY: '^NSEBANK', NIFTYBANK: '^NSEBANK', CNXBANK: '^NSEBANK',
+  SENSEX: '^BSESN', BSESENSEX: '^BSESN',
+  FINNIFTY: '^CNXFIN', NIFTYFINSERVICE: '^CNXFIN',
+  NIFTYIT: '^CNXIT', CNXIT: '^CNXIT',
+  MIDCPNIFTY: '^NSEMDCP50', NIFTYMIDCAP: '^NSEMDCP50',
+  INDIAVIX: '^INDIAVIX',
+};
+
+// Exchange prefixes → Yahoo suffix (TradingView sends e.g. NSE:RELIANCE)
+const EXCHANGE_SUFFIX = { NSE: '.NS', BSE: '.BO' };
+
+// Map a TradingView-style symbol to one our data sources understand.
+//   1) known alias (NIFTY -> ^NSEI, XAUUSD -> PAXGUSDT, …) — checked first so
+//      NSE:NIFTY resolves to the index, not a ".NS" stock ticker
+//   2) Indian exchange prefix (NSE:RELIANCE -> RELIANCE.NS, BSE:x -> x.BO)
+//   3) otherwise the bare symbol with any exchange prefix stripped
+function resolveSymbol(symbol) {
+  const raw = String(symbol).toUpperCase();
+  const m = /^([A-Z]+):(.+)$/.exec(raw);
+  const exchange = m ? m[1] : null;
+  const rest = m ? m[2] : raw;
+  const key = rest.replace(/[-/]/g, '');
+
+  if (SYMBOL_ALIASES[key]) return SYMBOL_ALIASES[key];
+  if (exchange && EXCHANGE_SUFFIX[exchange]) return key + EXCHANGE_SUFFIX[exchange];
+  return m ? m[2] : symbol;
+}
+
+const CRYPTO_BASES = new Set([
+  'BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'DOGE', 'AVAX', 'LINK', 'MATIC',
+  'DOT', 'LTC', 'TRX', 'SHIB', 'ATOM', 'UNI', 'ETC', 'XLM', 'NEAR', 'APT',
+  // PAXG is gold-backed 1:1 and trades 24/7 on Binance. It is not here as a
+  // crypto to trade — it is the only keyless SPOT gold feed we can reach, and
+  // it tracks XAU/USD to ~0.1%. Routing XAUUSD through it means the entry /
+  // target / stop we print match a spot gold chart instead of sitting ~1.5%
+  // away on a futures contract. See SYMBOL_ALIASES below.
+  'PAXG',
+]);
+
+// Reduce any crypto symbol form to its base ticker. Handles exchange prefixes
+// (BINANCE:), perpetual suffixes (.P / .PERP / PERP), separators (BTC-USD),
+// quote currencies (USD/USDT), and bare bases (BTC). Examples:
+//   BTCUSD.P, BINANCE:BTCUSDT.P, BTC-USD, BTCUSDT, BTC  ->  BTC
+function normalizeCryptoBase(symbol) {
+  return symbol.toUpperCase()
+    .replace(/^[A-Z]+:/, '')     // strip exchange prefix
+    .replace(/\.(P|PERP)$/, '')  // strip perpetual suffix (.P / .PERP)
+    .replace(/[-/]/g, '')        // strip separators
+    .replace(/PERP$/, '')        // strip attached PERP
+    .replace(/USDT?$/, '');      // strip quote currency (USD / USDT)
+}
+
+// Crypto symbols route to Binance (which quotes in USDT). Accepts any of the
+// forms above; returns e.g. "BTCUSDT". Null if the base isn't recognized.
+function toBinanceSymbol(symbol) {
+  const base = normalizeCryptoBase(symbol);
+  return CRYPTO_BASES.has(base) ? base + 'USDT' : null;
+}
+
+function isCrypto(symbol) {
+  return CRYPTO_BASES.has(normalizeCryptoBase(symbol));
+}
+
+async function fetchFromBinance(symbol, timeframe, limit) {
+  const bSym = toBinanceSymbol(symbol);
+  const interval = BINANCE_INTERVAL[timeframe] || '15m';
+  const url = `https://api.binance.com/api/v3/klines?symbol=${bSym}&interval=${interval}&limit=${Math.min(limit, 1000)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Binance HTTP ${res.status} for ${bSym}`);
+  const rows = await res.json();
+  if (!Array.isArray(rows) || !rows.length) throw new Error(`no Binance candles for ${bSym}`);
+  // kline: [openTime, open, high, low, close, volume, closeTime, ...]
+  return rows.map((r) => ({
+    time: r[0],
+    open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5],
+  }));
+}
+
+async function fetchFromYahoo(symbol, timeframe, limit) {
+  const interval = timeframe === '1h' ? '60m' : timeframe;
+  const range = RANGE_FOR_INTERVAL[timeframe] || '5d';
+  const url =
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +
+    `?interval=${interval}&range=${range}&includePrePost=false`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' },
+  });
+  if (!res.ok) throw new Error(`Yahoo Finance HTTP ${res.status} for ${symbol}`);
+  const json = await res.json();
+  const result = json?.chart?.result?.[0];
+  if (!result) {
+    throw new Error(`Yahoo Finance: ${json?.chart?.error?.description || 'no chart data'}`);
+  }
+  const ts = result.timestamp || [];
+  const q = result.indicators?.quote?.[0] || {};
+  const candles = [];
+  for (let i = 0; i < ts.length; i++) {
+    if (q.close?.[i] == null) continue;
+    candles.push({
+      time: ts[i] * 1000,
+      open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i],
+      volume: q.volume?.[i] || 0,
+    });
+  }
+  if (!candles.length) throw new Error(`no candles for ${symbol} (${interval})`);
+  return candles;
+}
+
+async function fetchCandles(symbol, timeframe = '5m', limit = 200) {
+  const resolved = resolveSymbol(symbol);
+  const crypto = isCrypto(resolved);
+  const source = crypto ? 'binance' : 'yahoo';
+  const key = `${source}:${resolved}:${timeframe}`;
+
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    return hit.candles.slice(-limit);
+  }
+
+  // Always fetch a generous set so a small request can't cache-poison a later
+  // larger one (the rules engine needs ~200 candles regardless of the caller).
+  const fetchN = Math.max(limit, 300);
+  let candles;
+  try {
+    candles = crypto
+      ? await fetchFromBinance(resolved, timeframe, fetchN)
+      : await fetchFromYahoo(resolved, timeframe, fetchN);
+  } catch (e) {
+    // Crypto fallback: if Binance is unreachable/geoblocked, try Yahoo.
+    if (crypto) {
+      candles = await fetchFromYahoo(resolved, timeframe, fetchN);
+    } else {
+      throw e;
+    }
+  }
+
+  cache.set(key, { at: Date.now(), candles });
+  try { db.storeCandles(symbol, timeframe, candles, source); } catch (e) {
+    console.error('candle store failed:', e.message);
+  }
+  return candles.slice(-limit);
+}
+
+async function fetchQuoteMeta(symbol) {
+  const candles = await fetchCandles(symbol, '5m', 2);
+  return { symbol, last: candles.at(-1)?.close ?? null, time: candles.at(-1)?.time ?? null };
+}
+
+// One instrument, one name. TradingView hands us the same asset spelled a
+// dozen ways (BTCUSD.P, BTC-USD, DELTAIN:BTCUSD.P, BINANCE:BTCUSDT), and if we
+// store each spelling separately the consequences are silent but real: the
+// win/loss record splits across buckets, the one-signal-per-candle dedupe stops
+// seeing collisions across spellings, and history lookups miss. Canonicalising
+// at the boundary keeps a single identity per instrument.
+const PREFERRED_NAME = {
+  PAXGUSDT: 'XAUUSD',     // spot gold — show the name the user trades under
+  'GC=F': 'GOLDFUT', 'SI=F': 'XAGUSD', 'CL=F': 'USOIL', 'BZ=F': 'UKOIL',
+  '^NSEI': 'NIFTY', '^NSEBANK': 'BANKNIFTY', '^BSESN': 'SENSEX',
+  '^CNXFIN': 'FINNIFTY', '^CNXIT': 'NIFTYIT', '^NSEMDCP50': 'MIDCPNIFTY',
+  '^INDIAVIX': 'INDIAVIX',
+  '^DJI': 'US30', '^GSPC': 'US500', '^IXIC': 'NAS100', '^RUT': 'US2000',
+  'EURUSD=X': 'EURUSD', 'GBPUSD=X': 'GBPUSD', 'JPY=X': 'USDJPY',
+  'CAD=X': 'USDCAD', 'AUDUSD=X': 'AUDUSD', 'NZDUSD=X': 'NZDUSD',
+  'CHF=X': 'USDCHF', 'EURGBP=X': 'EURGBP',
+};
+
+function canonicalSymbol(symbol) {
+  const resolved = resolveSymbol(symbol);
+  if (isCrypto(resolved)) {
+    const base = normalizeCryptoBase(resolved);
+    // PAXG is our gold feed, not a coin the user thinks of as crypto.
+    return PREFERRED_NAME[base + 'USDT'] || `${base}-USD`;
+  }
+  const key = String(resolved).toUpperCase();
+  return PREFERRED_NAME[key] || key;
+}
+
+module.exports = { fetchCandles, fetchQuoteMeta, isCrypto, resolveSymbol, canonicalSymbol };
