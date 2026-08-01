@@ -16,6 +16,7 @@ import pandas as pd
 import indicators
 import market_state
 import patterns as pat
+import smc
 
 # ---------------------------------------------------------------------------
 # Exit parameters. These are the ONLY fitted numbers in the engine; the vote
@@ -319,6 +320,15 @@ def main():
             # economic data. Caller may also pass an explicit htf_bias.
             htf_bias = payload.get("htf_bias") or _higher_tf_bias(df)
             result = generate_signal(df, candle_patterns, levels, state, htf_bias)
+            # Market structure (SMC) is REPORTED, never voted on. It feeds the
+            # confirmation checklist as a veto, which is the only role the
+            # measurements support: signals taken against structure returned
+            # -0.151R [-0.202, -0.099] over 1786 samples, while signals with it
+            # were roughly break-even (+0.052R in-sample, +0.056R out, on a 60/40
+            # split — stable, which is why it is trusted at all). Feeding it into
+            # the vote instead would be the seventh attempt to improve this
+            # engine by adding evidence; the previous six all measured worse.
+            result["smc"] = smc.analyse(df)
 
         result.update(
             {

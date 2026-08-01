@@ -52,6 +52,25 @@ function buildConfirmation(rule, vision) {
     const pats = rule.patterns_detected || [];
     checks.push(check('Confirming pattern', pats.length > 0, pats.length ? pats.join(', ') : 'none detected'));
 
+    // Market structure (SMC): higher highs + higher lows = bullish, and the
+    // mirror for bearish. This is a VETO, not evidence — it is here because
+    // signals taken against structure measured -0.151R [-0.202, -0.099] over
+    // 1786 samples, an interval that excludes zero, while signals with it were
+    // about break-even. The exclusion is what is well-evidenced; nobody should
+    // read a passing structure check as a reason the trade will win.
+    //
+    // A neutral structure (no clear sequence of highs and lows) FAILS rather
+    // than passes. It is not evidence in favour, and treating "unknown" as
+    // agreement is how a veto quietly becomes a rubber stamp.
+    const smc = rule.smc || {};
+    if (smc.bias === 'bullish' || smc.bias === 'bearish') {
+      const agrees = (side === 'BUY' && smc.bias === 'bullish')
+        || (side === 'SELL' && smc.bias === 'bearish');
+      checks.push(check('Structure agrees', agrees, `${smc.bias} structure`));
+    } else {
+      checks.push(check('Structure agrees', false, 'no clear structure'));
+    }
+
     // Timing is fresh (the "right time" from the timing feature)
     const fresh = rule.freshness;
     checks.push(check('Timing is fresh', fresh === 'fresh' || fresh === 'aging', fresh || 'n/a'));
