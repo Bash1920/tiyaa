@@ -33,34 +33,18 @@ import patterns as pat
 # The old behaviour stays one env var away so the two can be compared on live
 # signals instead of taken on trust:  TIYAA_EXITS=legacy
 #
-# 'be' MOVES its stop: same entry, target and initial stop as v2, but once price
-# travels 'arm' x ATR in favour the stop is pulled to entry, so those exits cost
-# 0R instead of -1R. It was built to attack v2's remaining 16% full losses.
-#
-# IT DOES NOT WORK. Measured on 3091 paired signals (1h, BTC/ETH/XAU/SOL), same
-# signals and same bars, arming swept across its whole usable range:
-#     arm 0.50xATR  +0.065R   paired -0.0262R  [-0.0387, -0.0137]
-#     arm 0.75xATR  +0.067R   paired -0.0247R  [-0.0340, -0.0154]
-#     arm 1.00xATR  +0.077R   paired -0.0146R  [-0.0215, -0.0076]
-#     arm 1.25xATR  +0.087R   paired -0.0045R  [-0.0093, +0.0004]
-#     arm 1.40xATR  +0.091R   paired -0.0010R  [-0.0041, +0.0022]
-#     v2 (no arm)   +0.092R   baseline
-# Monotone, and losing on all four instruments. At arm 1.0 it saved 47 losses but
-# cost 148 wins: with the target only 1.5xATR out and the stop 2.5xATR away,
-# price routinely dips back through entry on its way to target — v2 has room to
-# sit through that, a breakeven stop does not. Arming later only converges on v2
-# from below, so no setting in this family wins. The target caps the arm level,
-# so there is nothing left to try here.
-#
-# Kept reachable (TIYAA_EXITS=be) because the finding is worth reproducing, not
-# because it is a candidate. The moving-stop path in signalTiming.evaluateOutcome
-# is inert unless arm_price is set.
+# REMOVED: a 'be' profile that pulled the stop to entry once price moved in
+# favour. Measured on 3091 paired signals and it lost at every arm level
+# (-0.026R at 0.5xATR rising to -0.001R at 1.4xATR, monotone, losing on all four
+# instruments): with the target only 1.5xATR out, price routinely dips back
+# through entry on the way there, and a breakeven stop scratches out trades a
+# fixed stop survives. Arming later just converges on v2, so the whole family is
+# dead. Deleted rather than kept switchable — a knob nobody should turn is noise.
 # ---------------------------------------------------------------------------
 _EXIT_PRESETS = {
-    # stop/target/arm are multiples of ATR; arm=None means the stop never moves.
-    "v2":     {"stop": 2.5, "target": 1.5, "arm": None},
-    "be":     {"stop": 2.5, "target": 1.5, "arm": 1.0},
-    "legacy": {"stop": 1.0, "target": 2.0, "arm": None},
+    # multiples of ATR
+    "v2":     {"stop": 2.5, "target": 1.5},
+    "legacy": {"stop": 1.0, "target": 2.0},
 }
 EXIT_PROFILE = os.environ.get("TIYAA_EXITS", "v2").strip().lower()
 if EXIT_PROFILE not in _EXIT_PRESETS:
@@ -77,23 +61,17 @@ if EXIT_CHALLENGER not in _EXIT_PRESETS or EXIT_CHALLENGER == EXIT_PROFILE:
 
 EXIT_STOP_MULT = _EXIT_PRESETS[EXIT_PROFILE]["stop"]
 EXIT_TARGET_MULT = _EXIT_PRESETS[EXIT_PROFILE]["target"]
-EXIT_ARM_MULT = _EXIT_PRESETS[EXIT_PROFILE]["arm"]
 
 
 def _variant(name, entry, atr_val, signal, levels_for, price):
-    """One profile's exit spec for the current signal. arm_price is the level at
-    which a moving stop is pulled to entry; None for a fixed bracket."""
+    """One profile's exit spec for the current signal."""
     p = _EXIT_PRESETS[name]
-    sm, tm, arm = p["stop"], p["target"], p["arm"]
+    sm, tm = p["stop"], p["target"]
     target, stop = levels_for(sm, tm)
-    arm_price = None
-    if arm and signal in ("BUY", "SELL"):
-        arm_price = entry + arm * atr_val if signal == "BUY" else entry - arm * atr_val
     return {
-        "stop_mult": sm, "target_mult": tm, "arm_mult": arm,
+        "stop_mult": sm, "target_mult": tm,
         "target_price": price(target),
         "stop_loss": price(stop),
-        "arm_price": price(arm_price) if arm_price is not None else None,
         # R:R is quoted against the INITIAL risk for both, so the two profiles
         # stay on the same scale. A breakeven stop changes realised outcomes,
         # not the size of the bet you placed.
@@ -185,31 +163,16 @@ def generate_signal(df: pd.DataFrame, candle_patterns: list, levels: list,
             else:
                 vote("SELL", 12, f"Price near resistance {lv['price']:.2f}", "level")
 
-    # --- Market-state weighting -----------------------------------------
-    # Scale each vote by how reliable its evidence family is in the current
-    # regime. Nothing is removed; weights shift so the right kind of evidence
-    # leads in the right conditions.
-    state_name = (state or {}).get("state", "unknown")
-    weighted = []
-    for side, w, reason, family in votes:
-        weighted.append((side, w * market_state.weight_for(state_name, family), reason, family))
-    votes = weighted
+    # REMOVED: market-state vote weighting. Scaling each evidence family by the
+    # detected regime (trend evidence up in trends, reversion up in ranges)
+    # measured WORSE on every instrument tried — BTC -0.024R to -0.140R — so all
+    # weights sat at 1.0, multiplying every vote by one on every bar. The regime
+    # itself is still detected and reported; only the weighting is gone.
 
-    # Higher-timeframe alignment (the honest version of "macro alignment" — it
-    # is trend context, not economic data).
-    #
-    # MEASURED (2026-07-26): boosting aligned votes / damping opposed ones made
-    # results WORSE on BTC, ETH and gold over ~40 days of 1h data, so the
-    # multiplier is held at 1.0. The bias is still COMPUTED and REPORTED (it is
-    # useful context for the reader and for the confirmation checklist) but it
-    # does not alter the signal. Set HTF_ALIGN_BOOST above 0 to re-enable, then
-    # re-run: node backend/backtest.js SYM 1h
-    HTF_ALIGN_BOOST = 0.0
-    if HTF_ALIGN_BOOST and htf_bias in ("BUY", "SELL"):
-        votes = [
-            (s, w * (1 + HTF_ALIGN_BOOST if s == htf_bias else 1 - HTF_ALIGN_BOOST), r, f)
-            for (s, w, r, f) in votes
-        ]
+    # REMOVED: higher-timeframe vote weighting. Boosting votes aligned with the
+    # 4x-timeframe bias and damping opposed ones measured WORSE on BTC, ETH and
+    # gold, so the multiplier sat at 1.0 — arithmetic that ran every bar and
+    # changed nothing. htf_bias is still computed and reported as context.
 
     buy_score = sum(w for s, w, _, _ in votes if s == "BUY")
     sell_score = sum(w for s, w, _, _ in votes if s == "SELL")
@@ -291,11 +254,6 @@ def generate_signal(df: pd.DataFrame, candle_patterns: list, levels: list,
         },
         "exit_profile": EXIT_PROFILE,
         "exit_challenger": EXIT_CHALLENGER,
-        # Present only when the ACTIVE profile moves its stop. The resolver needs
-        # the price at which the stop jumps to entry; without it a moving-stop
-        # profile would be scored as if its stop were static.
-        "arm_price": price(entry + EXIT_ARM_MULT * atr_val) if EXIT_ARM_MULT and signal == "BUY"
-        else (price(entry - EXIT_ARM_MULT * atr_val) if EXIT_ARM_MULT and signal == "SELL" else None),
         "market_state": state or {"state": "unknown"},
         "htf_bias": htf_bias,
         "patterns_detected": [p["type"] for p in candle_patterns],
