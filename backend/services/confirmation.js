@@ -8,8 +8,8 @@ function check(label, pass, detail) {
 }
 
 // rule = analyze-chart result (has signal, confidence, indicators, patterns,
-// freshness). vision = optional AI-vision result to cross-check direction.
-function buildConfirmation(rule, vision) {
+// freshness, smc).
+function buildConfirmation(rule) {
   const ind = (rule && rule.indicators) || {};
   const side = rule && rule.signal;
   const directional = side === 'BUY' || side === 'SELL';
@@ -75,13 +75,6 @@ function buildConfirmation(rule, vision) {
     const fresh = rule.freshness;
     checks.push(check('Timing is fresh', fresh === 'fresh' || fresh === 'aging', fresh || 'n/a'));
 
-    // AI vision cross-check (only if a vision read is supplied)
-    if (vision && (vision.signal === 'BUY' || vision.signal === 'SELL')) {
-      const agree = vision.signal === side;
-      checks.push(check('AI vision agrees', agree, agree ? `vision also ${side}` : `vision says ${vision.signal}`));
-    } else if (vision) {
-      checks.push(check('AI vision agrees', false, `vision: ${vision.signal || 'n/a'}`));
-    }
   }
 
   const max = checks.length;
@@ -111,10 +104,6 @@ function buildConfirmation(rule, vision) {
   //
   // The cost is deliberate: roughly a twelfth as many green lights. The rarity
   // IS the edge — every relaxation of it is where the edge leaked out.
-  //
-  // Note the AI-vision check joins this when a vision read is supplied, so a
-  // vision disagreement blocks TAKE. That is untested rather than measured, but
-  // it errs toward withholding the badge, which is the safe direction.
   let verdict;
   if (!directional) verdict = 'no-setup';
   else if (score === max) verdict = 'take';
