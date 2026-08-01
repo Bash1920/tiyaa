@@ -33,7 +33,8 @@ forex.
 | Exit profile | `legacy` — stop 1.0×ATR, target 2.0×ATR, R:R 2.0 |
 | Set by | `TIYAA_EXITS=legacy` in the server environment |
 | Timeframe to trade | **1h only** |
-| Verdict to act on | **TAKE only** (8/8 checks) |
+| Verdict mode | `original` (DEFAULT) — 7 checks, SMA20/50 trend, TAKE at 6/7 |
+| Stricter option | `TIYAA_VERDICT=strict` — 8 checks, EMA trend + structure veto, TAKE at 8/8 |
 | Challenger tracked | `v2` (stop 2.5 / target 1.5) via the A/B |
 
 Start the server:
@@ -146,6 +147,30 @@ exits — most of v2's edge is exit geometry, not signal quality.
 
 **Pattern across every attempt: adding evidence made results worse. Only
 subtraction — filtering, tightening, removing — ever helped.**
+
+---
+
+## 5b. Rolled back 1 Aug 2026 — the strict gate
+
+The 8/8 gate was reverted to the original 6/7 by default, at the user's request,
+after they reported the app had stopped being usable.
+
+They were right and the reasoning is worth keeping. Strict measured better
+(+0.303R vs +0.014R) but that rests on 89 backtested samples which swing from
+-0.039R to +0.763R across halves, and it fired on 2.9% of signals — the green
+light effectively stopped appearing. Three earlier backtests in the same session
+had already over-promised and been caught only by walk-forward, so the evidence
+was never strong enough to justify making the tool unusable.
+
+The signal ENGINE was never involved: verified byte-identical across 476 and 595
+bars. Only the label on top changed.
+
+Strict remains available as `TIYAA_VERDICT=strict`. Which gate is actually
+better gets settled by the live record at /api/v1/track-record, not by picking
+the flattering backtest.
+
+Default is `original` deliberately: TIYAA_EXITS already reverts silently when
+forgotten, and a second such footgun would be worse than the problem it solves.
 
 ---
 

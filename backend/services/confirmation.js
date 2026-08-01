@@ -3,6 +3,29 @@
 // checklist + confluence score, so the user can decide for themselves.
 // It never says "take this trade"; it reports how many conditions align.
 
+// ---------------------------------------------------------------------------
+// Verdict mode.
+//
+// 'original' (DEFAULT) is the gate this app shipped with: 7 checks, trend read
+// from the SMA20/50 cross, TAKE at 6 of 7 — one check may fail.
+//
+// 'strict' is the tightened version: 8 checks, trend read from the EMA signal
+// line, market structure added as a veto, and TAKE requires ALL of them.
+//
+// Strict measured better (+0.303R vs +0.014R on the same signals) but that came
+// from 89 backtested samples which swing from -0.039R to +0.763R across halves,
+// and it cut TAKE to 2.9% of signals — in practice the green light stopped
+// appearing. A gate nobody can act on is not an improvement, and the evidence
+// behind it was never strong enough to justify making the app unusable.
+//
+// Default is 'original' ON PURPOSE. TIYAA_EXITS already has to be passed on
+// every start or it silently reverts, and that footgun has bitten once; a second
+// switch that quietly changes behaviour when forgotten would be worse than the
+// problem it solves. Opt IN to strict:  TIYAA_VERDICT=strict
+// ---------------------------------------------------------------------------
+const VERDICT_MODE = (process.env.TIYAA_VERDICT || 'original').trim().toLowerCase() === 'strict'
+  ? 'strict' : 'original';
+
 function check(label, pass, detail) {
   return { label, pass: !!pass, detail };
 }
@@ -35,14 +58,23 @@ function buildConfirmation(rule) {
     // ADX gating and higher-timeframe agreement are supported by ema_signal.py
     // but left OFF: the ADX gate cost ~0.026R and HTF agreement took the filter
     // from +0.082R to -0.015R.
-    const ema = rule.ema_line || {};
-    if (ema.ok) {
-      checks.push(check('Trend alignment', rule.ema_agrees === true,
-        `price ${ema.side === 'BUY' ? 'above' : 'below'} EMA${ema.ema_len}, line ${ema.slope_dir}`));
+    if (VERDICT_MODE === 'strict') {
+      const ema = rule.ema_line || {};
+      if (ema.ok) {
+        checks.push(check('Trend alignment', rule.ema_agrees === true,
+          `price ${ema.side === 'BUY' ? 'above' : 'below'} EMA${ema.ema_len}, line ${ema.slope_dir}`));
+      } else {
+        // Fail closed. Too few closed bars to build the EMA is not evidence for
+        // the trade, and passing on missing data is how a filter stops filtering.
+        checks.push(check('Trend alignment', false, ema.reason || 'EMA unavailable'));
+      }
+    } else if (ind.sma_20 != null && ind.sma_50 != null) {
+      const up = ind.sma_20 > ind.sma_50;
+      const pass = (side === 'BUY' && up) || (side === 'SELL' && !up);
+      checks.push(check('Trend alignment', pass,
+        up ? 'uptrend (SMA20>SMA50)' : 'downtrend (SMA20<SMA50)'));
     } else {
-      // Fail closed. Too few closed bars to build the EMA is not evidence for
-      // the trade, and passing on missing data is how a filter stops filtering.
-      checks.push(check('Trend alignment', false, ema.reason || 'EMA unavailable'));
+      checks.push(check('Trend alignment', false, 'moving averages unavailable'));
     }
 
     // RSI not fighting the trade
@@ -66,23 +98,26 @@ function buildConfirmation(rule) {
     const pats = rule.patterns_detected || [];
     checks.push(check('Confirming pattern', pats.length > 0, pats.length ? pats.join(', ') : 'none detected'));
 
-    // Market structure (SMC): higher highs + higher lows = bullish, and the
-    // mirror for bearish. This is a VETO, not evidence — it is here because
-    // signals taken against structure measured -0.151R [-0.202, -0.099] over
-    // 1786 samples, an interval that excludes zero, while signals with it were
-    // about break-even. The exclusion is what is well-evidenced; nobody should
-    // read a passing structure check as a reason the trade will win.
-    //
-    // A neutral structure (no clear sequence of highs and lows) FAILS rather
-    // than passes. It is not evidence in favour, and treating "unknown" as
-    // agreement is how a veto quietly becomes a rubber stamp.
-    const smc = rule.smc || {};
-    if (smc.bias === 'bullish' || smc.bias === 'bearish') {
-      const agrees = (side === 'BUY' && smc.bias === 'bullish')
-        || (side === 'SELL' && smc.bias === 'bearish');
-      checks.push(check('Structure agrees', agrees, `${smc.bias} structure`));
-    } else {
-      checks.push(check('Structure agrees', false, 'no clear structure'));
+    // Structure is a strict-mode veto only; the original gate had no such check.
+    if (VERDICT_MODE === 'strict') {
+      // Market structure (SMC): higher highs + higher lows = bullish, and the
+      // mirror for bearish. This is a VETO, not evidence — it is here because
+      // signals taken against structure measured -0.151R [-0.202, -0.099] over
+      // 1786 samples, an interval that excludes zero, while signals with it were
+      // about break-even. The exclusion is what is well-evidenced; nobody should
+      // read a passing structure check as a reason the trade will win.
+      //
+      // A neutral structure (no clear sequence of highs and lows) FAILS rather
+      // than passes. It is not evidence in favour, and treating "unknown" as
+      // agreement is how a veto quietly becomes a rubber stamp.
+      const smc = rule.smc || {};
+      if (smc.bias === 'bullish' || smc.bias === 'bearish') {
+        const agrees = (side === 'BUY' && smc.bias === 'bullish')
+          || (side === 'SELL' && smc.bias === 'bearish');
+        checks.push(check('Structure agrees', agrees, `${smc.bias} structure`));
+      } else {
+        checks.push(check('Structure agrees', false, 'no clear structure'));
+      }
     }
 
     // Timing is fresh (the "right time" from the timing feature)
@@ -103,28 +138,29 @@ function buildConfirmation(rule) {
   else level = 'weak';
 
   // TAKE / CONSIDER / SKIP verdict — a selectivity gate. NOT financial advice:
-  // "TAKE" means every technical condition aligns, not that the trade will win.
+  // "TAKE" means the technical conditions align, not that the trade will win.
   //
-  // TAKE requires ALL checks. It used to allow one failure (>= 6/7), and that
-  // one failure was Trend alignment 40% of the time — i.e. a green badge on a
-  // BUY while price sat under both moving averages. Measured over 3117 signals
-  // on 1h across BTC/ETH/XAU/SOL:
-  //     all directional            3117   -0.033R
-  //     TAKE at >= 6/7             1208   +0.014R  [-0.054, +0.082]
-  //       of those, counter-trend   486   -0.074R
-  //     TAKE requiring every check  104   +0.356R  [+0.099, +0.613]
-  // Only the strict population clears zero. Allowing one failure diluted the
-  // gate until it was indistinguishable from taking everything.
+  //   original : TAKE at 6/7 — one check may fail. Measured +0.014R
+  //              [-0.054, +0.082] over 1208 signals, i.e. indistinguishable
+  //              from taking everything.
+  //   strict   : TAKE requires every check. Measured +0.303R [+0.031, +0.575]
+  //              — but on 89 samples that swing from -0.039R to +0.763R across
+  //              halves, and it fires on 2.9% of signals.
   //
-  // The cost is deliberate: roughly a twelfth as many green lights. The rarity
-  // IS the edge — every relaxation of it is where the edge leaked out.
+  // Original is the default. Strict is better on the numbers and worse in the
+  // hand: it withheld the green light so completely that the app stopped being
+  // usable, on evidence too thin to justify that. Whether the strict gate is
+  // real gets settled by the live record, not by choosing the flattering
+  // backtest — /api/v1/track-record is what will answer it.
   let verdict;
   if (!directional) verdict = 'no-setup';
-  else if (score === max) verdict = 'take';
+  else if (VERDICT_MODE === 'strict') verdict = score === max ? 'take' : (fraction >= 4 / 7 ? 'consider' : 'skip');
+  else if (fraction >= 6 / 7) verdict = 'take';
   else if (fraction >= 4 / 7) verdict = 'consider';
   else verdict = 'skip';
 
   return {
+    mode: VERDICT_MODE,
     score,
     max,
     percent: Math.round(fraction * 100),
