@@ -18,6 +18,7 @@ ml/market_state.py      ADX-based regime detection (reported, not weighted)
 ml/smc.py               market structure, FVG, order blocks (structure only is used)
 ml/ema_signal.py        EMA signal line — the trend check
 backend/                Node API, SQLite, integrity monitor, outcome resolver
+                        (no external API keys — market data needs none)
 extension/              MV3 popup + on-chart panel
 ```
 
@@ -35,6 +36,7 @@ forex.
 | Timeframe to trade | **1h only** |
 | Verdict mode | `original` (DEFAULT) — 7 checks, SMA20/50 trend, TAKE at 6/7 |
 | Stricter option | `TIYAA_VERDICT=strict` — 8 checks, EMA trend + structure veto, TAKE at 8/8 |
+| External APIs | **none** — LLM and vision both removed; no keys to configure |
 | Challenger tracked | `v2` (stop 2.5 / target 1.5) via the A/B |
 
 Start the server:

@@ -108,39 +108,6 @@ function renderRules(sig) {
   renderIntegrity(sig.integrity);
 }
 
-// LLM signal, head-to-head with the rule engine on the same bar and entry.
-// Both are recorded server-side, so the comparison builds whether or not you
-// act on either. Labelled experimental because it has no validated record and,
-// unlike the rule engine, cannot be backtested honestly.
-async function runLlmSignal() {
-  const btn = $('llm');
-  const box = $('llmBox');
-  const symbol = $('symbol').value.trim().toUpperCase();
-  if (!symbol) return;
-  btn.disabled = true;
-  btn.textContent = '🧠 asking…';
-  box.classList.remove('hidden');
-  box.innerHTML = '<div class="vrow">Asking the model…</div>';
-  try {
-    const d = await send({ action: 'llm_signal', symbol, timeframe: $('tf').value });
-    const { llm, rules, agree } = d;
-    box.innerHTML = `<h4>LLM vs rules — entry ${fmt(llm.entry_price)}</h4>`
-      + `<div class="vrow on"><span class="vn">LLM</span><span class="${llm.signal}">${llm.signal}</span>`
-      + `<span>${llm.confidence}%</span><span>T ${fmt(llm.target_price)}</span><span>S ${fmt(llm.stop_loss)}</span></div>`
-      + `<div class="vrow"><span class="vn">rules</span><span class="${rules.signal}">${rules.signal}</span>`
-      + `<span>${rules.confidence}%</span><span>T ${fmt(rules.target_price)}</span><span>S ${fmt(rules.stop_loss)}</span></div>`
-      + `<div style="margin-top:5px;font-size:10px;color:${agree ? '#4ade80' : '#fbbf24'}">`
-      + `${agree ? '✓ both engines agree' : '⚠ engines disagree — neither validated, treat as unresolved'}</div>`
-      + `<div style="margin-top:3px;font-size:10px;color:#6b7280">${llm.reason || ''}</div>`
-      + `<div style="margin-top:4px;font-size:9px;color:#6b7280">${llm.model_version} · recorded · no validated track record yet</div>`;
-  } catch (e) {
-    box.innerHTML = `<div class="vrow" style="color:#f87171">LLM signal failed: ${e.message}</div>`;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '🧠 LLM signal (experimental)';
-  }
-}
-
 function renderIntegrity(ig) {
   const el = $('integrity');
   if (!el) return;
@@ -195,7 +162,6 @@ function renderTiming(sig) {
 }
 
 async function init() {
-  $('llm').onclick = runLlmSignal;
   // Default to 1h: on this engine's measured record it is the only timeframe
   // whose expectancy interval clears zero (+0.075R). 5m and 15m sit on or below
   // break-even, so opening on 5m quietly pointed at the weakest setting. A saved

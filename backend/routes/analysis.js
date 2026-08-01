@@ -34,27 +34,4 @@ router.post('/analyze-chart', async (req, res) => {
   }
 });
 
-// LLM entry source, run head-to-head with the rule engine on the same bar.
-// Kept off /analyze-chart on purpose: this costs an API call and is rate
-// limited, so it must never fire on the auto-refresh loop.
-router.post('/llm-signal', async (req, res) => {
-  try {
-    const symbol = req.body?.symbol;
-    if (!symbol) return res.status(400).json({ error: 'symbol is required' });
-    const timeframe = (req.body?.timeframe || '1h');
-    if (!timing.isValidTimeframe(timeframe)) {
-      return res.status(400).json({
-        error: `unsupported timeframe: ${timeframe}`,
-        details: `supported: ${timing.SUPPORTED_TIMEFRAMES.join(', ')}`,
-      });
-    }
-    const out = await analysisService.analyzeSymbolWithLlm(
-      symbol, timeframe, 200, req.body?.provider,
-    );
-    res.json({ success: true, data: out, timestamp: new Date().toISOString() });
-  } catch (err) {
-    res.status(500).json({ error: 'llm signal failed', details: err.message });
-  }
-});
-
 module.exports = router;

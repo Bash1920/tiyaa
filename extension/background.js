@@ -34,18 +34,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           sendResponse({ ok: true, data: body.data });
           break;
         }
-        case 'llm_signal': {
-          // Runs both engines server-side on the same bar and returns both.
-          const body = await apiFetch('/api/v1/analysis/llm-signal', {
-            method: 'POST',
-            body: JSON.stringify({
-              symbol: msg.symbol,
-              timeframe: msg.timeframe || '1h',
-            }),
-          });
-          sendResponse({ ok: true, data: body.data });
-          break;
-        }
         case 'signals': {
           const body = await apiFetch(
             `/api/v1/signals/${encodeURIComponent(msg.symbol)}?limit=${msg.limit || 10}`

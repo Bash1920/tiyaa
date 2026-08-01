@@ -18,7 +18,6 @@
     button { cursor: pointer; font-weight: 600; }
     #go { background: #2563eb; border-color: #2563eb; }
     #go:hover { background: #1d4ed8; }
-    #gear { background: #1c2333; }
     #diag { background: #166534; border-color: #166534; }
     #diag:hover { background: #14532d; }
     .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
@@ -118,9 +117,7 @@
         <option value="1h">1h</option><option value="1d">1d</option>
       </select>
       <button id="go">Load chart</button>
-      <button id="llm" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">🧠 LLM signal</button>
       <button id="diag" title="Run a full system self-test">🩺 System check</button>
-      <button id="gear" title="API keys & provider">⚙️</button>
       <label style="font-size:12px;color:#9aa4b2;display:flex;gap:5px;align-items:center;">
         <input type="checkbox" id="auto" checked style="width:auto;"> auto-refresh
       </label>
@@ -128,34 +125,6 @@
     <div class="quick" id="quick"></div>
 
     <!-- Settings panel: set both API keys + active provider (saved server-side, live) -->
-    <div class="card hidden" id="settings" style="margin-bottom:14px;">
-      <h2>Settings — LLM provider &amp; keys</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-        <div>
-          <div style="font-size:12px;color:#9aa4b2;margin-bottom:4px;">Google Gemini key <span id="gemStatus" class="muted"></span></div>
-          <input id="geminiKey" type="password" placeholder="AIza…" style="width:100%;box-sizing:border-box;background:#0e1117;color:#e6e6e6;border:1px solid #2f3b54;border-radius:6px;padding:7px;">
-          <div class="muted" style="font-size:11px;margin-top:3px;">Free key → <a href="https://aistudio.google.com/apikey" target="_blank" style="color:#8ab4ff;">aistudio.google.com/apikey</a></div>
-        </div>
-        <div>
-          <div style="font-size:12px;color:#9aa4b2;margin-bottom:4px;">Groq key <span id="groqStatus" class="muted"></span></div>
-          <input id="groqKey" type="password" placeholder="gsk_…" style="width:100%;box-sizing:border-box;background:#0e1117;color:#e6e6e6;border:1px solid #2f3b54;border-radius:6px;padding:7px;">
-          <div class="muted" style="font-size:11px;margin-top:3px;">Free key → <a href="https://console.groq.com" target="_blank" style="color:#8ab4ff;">console.groq.com</a></div>
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;">
-        <label style="font-size:12px;color:#9aa4b2;">Active provider
-          <select id="provider" style="margin-left:6px;">
-            <option value="auto">Auto</option>
-            <option value="gemini">Gemini</option>
-            <option value="groq">Groq</option>
-            <option value="claude">Claude (paid)</option>
-          </select>
-        </label>
-        <button id="saveSettings" style="margin:0;">Save</button>
-        <span id="settingsSaved" class="muted" style="font-size:12px;"></span>
-      </div>
-      <div class="muted" style="font-size:11px;margin-top:8px;">Keys are stored locally on your machine (backend/config.json, gitignored) and take effect immediately — no restart.</div>
-    </div>
 
     <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
       <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
@@ -199,7 +168,6 @@
         <div class="reason" id="rReason"></div>
         <div class="pats" id="rPats"></div>
         <div id="rRisk" class="variants hidden"></div>
-        <div id="llmBox" class="variants hidden"></div>
       </div>
 
           <div class="reason" id="vReason"></div>
@@ -411,30 +379,6 @@
       if ($('auto').checked) refreshTimer = setInterval(load, 20_000);
     }
 
-    // ---- Settings (API keys + provider) ----
-    async function loadSettings() {
-      try {
-        const s = (await (await fetch('/api/v1/settings')).json()).data;
-        $('provider').value = s.provider || 'auto';
-        $('gemStatus').textContent = s.gemini.set ? `✓ set (${s.gemini.hint})` : '— not set';
-        $('groqStatus').textContent = s.groq.set ? `✓ set (${s.groq.hint})` : '— not set';
-        $('geminiKey').placeholder = s.gemini.set ? '•••• saved — leave blank to keep' : 'AIza…';
-        $('groqKey').placeholder = s.groq.set ? '•••• saved — leave blank to keep' : 'gsk_…';
-      } catch { /* backend not reachable */ }
-    }
-
-    async function saveSettings() {
-      const patch = { visionProvider: $('provider').value };
-      if ($('geminiKey').value.trim()) patch.geminiApiKey = $('geminiKey').value.trim();
-      if ($('groqKey').value.trim()) patch.groqApiKey = $('groqKey').value.trim();
-      await fetch('/api/v1/settings', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
-      });
-      $('geminiKey').value = ''; $('groqKey').value = '';
-      $('settingsSaved').textContent = 'Saved ✓'; setTimeout(() => ($('settingsSaved').textContent = ''), 1800);
-      loadSettings();
-    }
-
     $('go').onclick = load;
     async function runDiagnostics() {
       const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
@@ -556,50 +500,7 @@
       legacy: 'tight stop, far target — wins rarely, big wins',
     };
 
-    // LLM signal, run head-to-head with the rule engine on the same bar and the
-    // same entry. Both are recorded, so the comparison accumulates whether or
-    // not you act on either. Never wired to auto-refresh: it costs an API call.
-    async function runLlmSignal() {
-      const btn = $('llm');
-      const box = $('llmBox');
-      btn.disabled = true; btn.textContent = '🧠 asking…';
-      box.classList.remove('hidden');
-      box.innerHTML = '<span class="muted" style="font-size:12px">Asking the model…</span>';
-      try {
-        const res = await fetch('/api/v1/analysis/llm-signal', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol: $('symbol').value.trim().toUpperCase(), timeframe: $('tf').value }),
-        });
-        const body = await res.json();
-        if (!body.success) throw new Error(body.details || body.error || 'failed');
-        const { llm, rules, agree } = body.data;
-        const row = (name, s, cls) => `<div class="vrow"><span class="vn">${name}</span>`
-          + `<span class="${cls}">${s.signal}</span><span>${s.confidence}%</span>`
-          + `<span>T ${fmt(s.target_price)}</span><span>S ${fmt(s.stop_loss)}</span></div>`;
-        box.innerHTML = `<h4>LLM vs rules — same bar, entry ${fmt(llm.entry_price)}</h4>`
-          + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
-          + '<th>engine</th><th>signal</th><th>conf</th><th>target</th><th>stop</th></tr></thead><tbody>'
-          + `<tr><td>LLM</td><td class="${llm.signal}">${llm.signal}</td><td>${llm.confidence}%</td>`
-          + `<td>${fmt(llm.target_price)}</td><td>${fmt(llm.stop_loss)}</td></tr>`
-          + `<tr><td>rules</td><td class="${rules.signal}">${rules.signal}</td><td>${rules.confidence}%</td>`
-          + `<td>${fmt(rules.target_price)}</td><td>${fmt(rules.stop_loss)}</td></tr>`
-          + '</tbody></table></div>'
-          + `<div style="margin-top:6px;font-size:12px;color:${agree ? '#4ade80' : '#fbbf24'}">`
-          + `${agree ? '✓ both engines agree' : '⚠ engines disagree — neither is validated, treat as unresolved'}</div>`
-          + `<div class="muted" style="font-size:11px;margin-top:4px">${llm.reason || ''}</div>`
-          + `<div class="muted" style="font-size:10px;margin-top:6px">${llm.model_version} · recorded for comparison · `
-          + '<a href="/api/v1/engine-compare" target="_blank">scorecard →</a><br>'
-          + 'No validated track record yet — this model cannot be backtested honestly.</div>';
-      } catch (e) {
-        box.innerHTML = `<span style="color:#f87171;font-size:12px">LLM signal failed: ${e.message}</span>`;
-      } finally { btn.disabled = false; btn.textContent = '🧠 LLM signal'; }
-    }
-    $('llm').onclick = runLlmSignal;
-
     $('diag').onclick = runDiagnostics;
-    $('gear').onclick = () => { $('settings').classList.toggle('hidden'); loadSettings(); };
-    $('saveSettings').onclick = saveSettings;
     $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && load());
     $('tf').onchange = load;
     $('auto').onchange = scheduleRefresh;

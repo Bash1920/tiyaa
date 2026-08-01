@@ -18,10 +18,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/v1/analysis', analysisRoutes);
 app.use('/api/v1/signals', signalRoutes);
 app.use('/api/v1/market-data', marketDataRoutes);
-app.use('/api/v1/settings', require('./routes/settings'));
 app.use('/api/v1/diagnostics', require('./routes/diagnostics'));
 app.use('/api/v1/ab-test', require('./routes/abtest'));
-app.use('/api/v1/engine-compare', require('./routes/engineCompare'));
 app.use('/api/v1/track-record', require('./routes/trackRecord'));
 
 app.get('/health', (_req, res) =>

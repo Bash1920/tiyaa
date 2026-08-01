@@ -7,7 +7,6 @@ const router = express.Router();
 const db = require('../services/db');
 const marketData = require('../services/marketData');
 const analysisService = require('../services/analysisService');
-const llmSignal = require('../services/llmSignal');
 
 const PROBES = [
   { symbol: 'BTC-USD', timeframe: '1h', label: 'crypto (Binance, real-time)' },
@@ -48,19 +47,7 @@ router.get('/', async (_req, res) => {
     checks.push({ name: 'database', ok: false, detail: err.message });
   }
 
-  // 2. LLM provider keys (optional — the rule engine needs none of them)
-  try {
-    const k = llmSignal.keyStatus();
-    const anyKey = k.gemini.set || k.groq.set;
-    checks.push({
-      name: 'llm_provider', ok: true,
-      detail: anyKey ? `active: ${k.active}` : 'none configured — 🧠 LLM signal unavailable (rule engine unaffected)',
-    });
-  } catch (err) {
-    checks.push({ name: 'llm_provider', ok: false, detail: err.message });
-  }
-
-  // 3. Outcome resolver — the record's completeness depends on it running
+  // 2. Outcome resolver — the record's completeness depends on it running
   try {
     const r = require('../services/outcomeResolver').getStats();
     const row = db.db.prepare(`
@@ -79,7 +66,7 @@ router.get('/', async (_req, res) => {
     checks.push({ name: 'outcome_resolver', ok: false, detail: err.message });
   }
 
-  // 4. Timeframe validation is actually enforced (regression guard)
+  // 3. Timeframe validation is actually enforced (regression guard)
   try {
     const timing = require('../services/signalTiming');
     const rejects = !timing.isValidTimeframe('99z') && timing.isValidTimeframe('1h');

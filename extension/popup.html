@@ -15,8 +15,6 @@
     button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; }
     button:hover { background: #1d4ed8; }
     button:disabled { opacity: .5; cursor: default; }
-    .llm-btn { width: 100%; margin-bottom: 10px; background: #0f766e; border-color: #0f766e; }
-    .llm-btn:hover { background: #115e59; }
     .card { background: #131a26; border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
     .card-hd { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: #9aa4b2;
       margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid #232a38; display: flex; gap: 6px; align-items: center; }
@@ -138,10 +136,6 @@
         <option value="NAS100">NASDAQ 100</option>
       </optgroup>
     </select>
-    <button id="llm" class="llm-btn" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">
-      🧠 LLM signal (experimental)
-    </button>
-    <div id="llmBox" class="variants hidden"></div>
     <div class="err hidden" id="err"></div>
     <div class="card hidden" id="confirm">
       <div class="card-hd"><span class="tag">✅</span> Trade confirmation — you decide</div>
