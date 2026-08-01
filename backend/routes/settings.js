@@ -1,11 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const config = require('../services/config');
-const visionService = require('../services/visionService');
+const llmSignal = require('../services/llmSignal');
 
 // GET /api/v1/settings — masked provider/key status for the Settings panel.
 router.get('/', (_req, res) => {
-  res.json({ success: true, data: visionService.keyStatus() });
+  res.json({ success: true, data: llmSignal.keyStatus() });
 });
 
 // POST /api/v1/settings — update provider and/or keys. Keys take effect live.
@@ -19,7 +19,7 @@ router.post('/', (req, res) => {
   if (groqApiKey !== undefined) patch.groqApiKey = groqApiKey;
   if (claudeApiKey !== undefined) patch.claudeApiKey = claudeApiKey;
   config.update(patch);
-  res.json({ success: true, data: visionService.keyStatus() });
+  res.json({ success: true, data: llmSignal.keyStatus() });
 });
 
 module.exports = router;

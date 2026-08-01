@@ -2,8 +2,6 @@ const express = require('express');
 const router = express.Router();
 const analysisService = require('../services/analysisService');
 const timing = require('../services/signalTiming');
-// visionService builds its Claude client on first use, so a missing API key
-// only fails /analyze-image — the rules engine keeps working without one.
 
 // POST /api/v1/analysis/analyze-chart
 // Body: {symbol, timeframe?, lookbackPeriods?} — server fetches live data.
@@ -36,13 +34,6 @@ router.post('/analyze-chart', async (req, res) => {
   }
 });
 
-// POST /api/v1/analysis/analyze-image
-// Body: {image: dataURL, symbol?, timeframe?, includeRules?}
-// Sends the chart screenshot to the Claude vision API; optionally also runs
-// the numeric rules engine for the same symbol so callers get both reads.
-const visionService = require('../services/visionService');
-const { buildConfirmation } = require('../services/confirmation');
-
 // LLM entry source, run head-to-head with the rule engine on the same bar.
 // Kept off /analyze-chart on purpose: this costs an API call and is rate
 // limited, so it must never fire on the auto-refresh loop.
@@ -63,26 +54,6 @@ router.post('/llm-signal', async (req, res) => {
     res.json({ success: true, data: out, timestamp: new Date().toISOString() });
   } catch (err) {
     res.status(500).json({ error: 'llm signal failed', details: err.message });
-  }
-});
-
-router.post('/analyze-image', async (req, res) => {
-  try {
-    const { image, symbol, timeframe, provider, includeRules = true } = req.body || {};
-    if (!image) return res.status(400).json({ error: 'image (base64 data URL) is required' });
-
-    const visionPromise = visionService.analyzeChartImage({ image, symbol, timeframe, provider });
-    const rulesPromise = includeRules && symbol
-      ? analysisService.analyzeSymbol(symbol, timeframe || '5m').catch((e) => ({ error: e.message }))
-      : Promise.resolve(null);
-
-    const [vision, rules] = await Promise.all([visionPromise, rulesPromise]);
-    // Combined confirmation cross-checks the rule signal against the AI vision read.
-    const confirmation = rules && !rules.error ? buildConfirmation(rules, vision) : null;
-    res.json({ success: true, data: { vision, rules, confirmation }, timestamp: new Date().toISOString() });
-  } catch (err) {
-    console.error('vision analysis error:', err.message);
-    res.status(500).json({ error: 'Vision analysis failed', details: err.message });
   }
 });
 

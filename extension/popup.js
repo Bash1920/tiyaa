@@ -63,42 +63,6 @@ async function loadHistory(symbol) {
   } catch { /* history is optional */ }
 }
 
-async function analyzeVision() {
-  const btn = $('vision');
-  btn.disabled = true;
-  btn.textContent = '📷 AI is reading the chart…';
-  $('err').classList.add('hidden');
-  try {
-    const symbol = $('symbol').value.trim().toUpperCase() || undefined;
-    const data = await send({ action: 'analyze_image', symbol, timeframe: $('tf').value });
-    const v = data.vision;
-    $('visionResult').classList.remove('hidden');
-    $('vSide').textContent = v.signal;
-    $('vSide').className = `side ${v.signal}`;
-    $('vConf').textContent = `${v.confidence}% · AI vision · ${v.symbol}`;
-    $('vTrend').textContent = v.trend + (v.is_price_chart ? '' : ' (no price chart detected)');
-    $('vLevels').textContent = [v.entry_price, v.target_price, v.stop_loss]
-      .map((x) => (x == null ? '–' : fmt(x))).join(' / ');
-    $('vNarrative').textContent = v.narrative || '';
-    $('vCaveats').textContent = v.caveats ? `Caveats: ${v.caveats}` : '';
-    if (v.usage) {
-      $('vCost').textContent = `${v.usage.input_tokens} in / ${v.usage.output_tokens} out tokens · ${v.model_version}`;
-    }
-    if (data.rules && !data.rules.error) {
-      // Also refresh the numeric panel so both reads are visible side by side
-      renderRules(data.rules);
-    }
-    // Combined confirmation (rule signal cross-checked against AI vision)
-    renderConfirmation(data.confirmation);
-  } catch (e) {
-    $('err').textContent = e.message;
-    $('err').classList.remove('hidden');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '📷 Analyze visible chart with AI vision';
-  }
-}
-
 function renderRules(sig) {
   $('result').classList.remove('hidden');
   $('side').textContent = sig.signal;
@@ -221,7 +185,6 @@ function renderTiming(sig) {
 }
 
 async function init() {
-  $('vision').onclick = analyzeVision;
   $('llm').onclick = runLlmSignal;
   // Default to 1h: on this engine's measured record it is the only timeframe
   // whose expectancy interval clears zero (+0.075R). 5m and 15m sit on or below

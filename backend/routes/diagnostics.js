@@ -7,7 +7,7 @@ const router = express.Router();
 const db = require('../services/db');
 const marketData = require('../services/marketData');
 const analysisService = require('../services/analysisService');
-const visionService = require('../services/visionService');
+const llmSignal = require('../services/llmSignal');
 
 const PROBES = [
   { symbol: 'BTC-USD', timeframe: '1h', label: 'crypto (Binance, real-time)' },
@@ -48,16 +48,16 @@ router.get('/', async (_req, res) => {
     checks.push({ name: 'database', ok: false, detail: err.message });
   }
 
-  // 2. Vision provider keys
+  // 2. LLM provider keys (optional — the rule engine needs none of them)
   try {
-    const k = visionService.keyStatus();
-    const anyKey = k.gemini.set || k.groq.set || k.claude.set;
+    const k = llmSignal.keyStatus();
+    const anyKey = k.gemini.set || k.groq.set;
     checks.push({
-      name: 'vision_provider', ok: anyKey,
-      detail: anyKey ? `active: ${k.active}` : 'no API key configured — 📷 analysis will fail',
+      name: 'llm_provider', ok: true,
+      detail: anyKey ? `active: ${k.active}` : 'none configured — 🧠 LLM signal unavailable (rule engine unaffected)',
     });
   } catch (err) {
-    checks.push({ name: 'vision_provider', ok: false, detail: err.message });
+    checks.push({ name: 'llm_provider', ok: false, detail: err.message });
   }
 
   // 3. Timeframe validation is actually enforced (regression guard)

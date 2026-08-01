@@ -15,8 +15,6 @@
     button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; }
     button:hover { background: #1d4ed8; }
     button:disabled { opacity: .5; cursor: default; }
-    .vision-btn { width: 100%; margin-bottom: 10px; background: #7c3aed; border-color: #7c3aed; }
-    .vision-btn:hover { background: #6d28d9; }
     .llm-btn { width: 100%; margin-bottom: 10px; background: #0f766e; border-color: #0f766e; }
     .llm-btn:hover { background: #115e59; }
     .card { background: #131a26; border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
@@ -140,9 +138,6 @@
         <option value="NAS100">NASDAQ 100</option>
       </optgroup>
     </select>
-    <button id="vision" class="vision-btn" title="Capture the visible page and let Claude read the chart image">
-      📷 Analyze visible chart with AI vision
-    </button>
     <button id="llm" class="llm-btn" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">
       🧠 LLM signal (experimental)
     </button>
@@ -153,15 +148,6 @@
       <div class="cverdict"><span class="vbadge" id="cBadge"></span><span id="cScore" class="cscore"></span></div>
       <ul class="checklist" id="cList"></ul>
       <div class="reason" id="cNote" style="color:#6b7280;font-size:10px;"></div>
-    </div>
-    <div class="card hidden" id="visionResult">
-      <div class="card-hd"><span class="tag">📷</span> AI vision — reads the chart image</div>
-      <div class="sig"><span class="side" id="vSide"></span><span class="conf" id="vConf"></span></div>
-      <div class="row"><span class="k">Trend</span><span id="vTrend"></span></div>
-      <div class="row"><span class="k">Entry / Target / Stop</span><span id="vLevels"></span></div>
-      <div class="reason" id="vNarrative"></div>
-      <div class="reason" id="vCaveats" style="color:#8b95a5"></div>
-      <div class="reason" id="vCost" style="color:#6b7280;font-size:10px"></div>
     </div>
     <div class="card hidden" id="result">
       <div class="card-hd"><span class="tag">📊</span> Rule-based — indicators on live data</div>

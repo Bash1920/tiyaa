@@ -16,8 +16,12 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "activeTab"],
-  "host_permissions": ["http://localhost:3000/*"],
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*"
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -27,8 +31,12 @@
         "https://*.investing.com/*",
         "https://*.stockcharts.com/*"
       ],
-      "js": ["contentScript.js"],
-      "css": ["contentStyle.css"],
+      "js": [
+        "contentScript.js"
+      ],
+      "css": [
+        "contentStyle.css"
+      ],
       "run_at": "document_idle"
     }
   ],

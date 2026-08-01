@@ -163,4 +163,17 @@ async function getDirection({ symbol, timeframe, candles, indicators, provider }
   };
 }
 
-module.exports = { getDirection, pickProvider };
+// Which provider keys are configured, masked. Lives here because this is the
+// only remaining consumer of them; the settings page and the diagnostics probe
+// both read it.
+function keyStatus() {
+  const mask = (k) => (k ? { set: true, hint: `${k.slice(0, 4)}…${k.slice(-4)}` } : { set: false });
+  return {
+    provider: config.get().visionProvider || 'auto',
+    active: pickProvider(),
+    gemini: mask(getGeminiKey()),
+    groq: mask(getGroqKey()),
+  };
+}
+
+module.exports = { getDirection, pickProvider, keyStatus };

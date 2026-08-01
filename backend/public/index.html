@@ -18,10 +18,6 @@
     button { cursor: pointer; font-weight: 600; }
     #go { background: #2563eb; border-color: #2563eb; }
     #go:hover { background: #1d4ed8; }
-    #vision { background: #7c3aed; border-color: #7c3aed; }
-    #vision:hover { background: #6d28d9; }
-    #compare { background: #0e7490; border-color: #0e7490; }
-    #compare:hover { background: #0c657c; }
     #gear { background: #1c2333; }
     #diag { background: #166534; border-color: #166534; }
     #diag:hover { background: #14532d; }
@@ -113,7 +109,7 @@
   <div class="wrap">
     <h1><span class="logo">◆</span> Tiyaa.ai — Live Charts</h1>
     <div class="sub">First-party live candlestick charts. Crypto from Binance, stocks from Yahoo — no third-party site needed.
-      Rule-based signals are free; AI vision reads the chart image below.</div>
+      Rule-based signals from live data.</div>
 
     <div class="controls">
       <input id="symbol" value="BTC-USD" spellcheck="false" placeholder="BTC-USD, AAPL…">
@@ -122,8 +118,6 @@
         <option value="1h">1h</option><option value="1d">1d</option>
       </select>
       <button id="go">Load chart</button>
-      <button id="vision">📷 Analyze chart with AI</button>
-      <button id="compare" title="Run this chart through Gemini AND Groq to compare">⚖️ Compare providers</button>
       <button id="llm" title="Ask an LLM for a direction on the same data the rule engine sees, and record it for comparison">🧠 LLM signal</button>
       <button id="diag" title="Run a full system self-test">🩺 System check</button>
       <button id="gear" title="API keys & provider">⚙️</button>
@@ -135,7 +129,7 @@
 
     <!-- Settings panel: set both API keys + active provider (saved server-side, live) -->
     <div class="card hidden" id="settings" style="margin-bottom:14px;">
-      <h2>Settings — AI vision keys &amp; provider</h2>
+      <h2>Settings — LLM provider &amp; keys</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <div>
           <div style="font-size:12px;color:#9aa4b2;margin-bottom:4px;">Google Gemini key <span id="gemStatus" class="muted"></span></div>
@@ -208,17 +202,6 @@
         <div id="llmBox" class="variants hidden"></div>
       </div>
 
-      <div class="card">
-        <h2>AI vision read (chart image)</h2>
-        <div id="vEmpty" class="muted" style="font-size:12px;">Click “📷 Analyze chart with AI” to have the vision model read the candles above.</div>
-        <div id="vBody" class="hidden">
-          <div class="sig"><span class="side" id="vSide"></span><span class="conf" id="vConf"></span></div>
-          <div class="grid">
-            <div class="cell"><div class="k">Entry</div><div class="v" id="vEntry">–</div></div>
-            <div class="cell"><div class="k">Target</div><div class="v" id="vTarget">–</div></div>
-            <div class="cell"><div class="k">Stop</div><div class="v" id="vStop">–</div></div>
-            <div class="cell"><div class="k">Trend</div><div class="v" id="vTrend">–</div></div>
-          </div>
           <div class="reason" id="vReason"></div>
           <div class="reason muted" id="vCaveats"></div>
           <div class="pats" id="vPats"></div>
@@ -234,10 +217,6 @@
     </div>
 
     <!-- Provider comparison (Gemini vs Groq on the same chart) -->
-    <div class="card hidden" id="compareBox" style="margin-top:14px;">
-      <h2>Provider comparison — same chart, side by side</h2>
-      <div class="cols" id="compareCols"></div>
-    </div>
 
     <div class="foot">
       Educational tool only — not financial advice. Signals are technical analysis, not predictions.
@@ -427,41 +406,6 @@
       } catch { /* leave placeholder */ }
     }
 
-    async function analyzeVision() {
-      if (!candles.length) { setErr('Load a chart first.'); return; }
-      const btn = $('vision'); btn.disabled = true; btn.textContent = '📷 AI is reading…'; setErr('');
-      try {
-        // Capture just our clean chart canvas — small, chart-only image.
-        const image = $('chart').toDataURL('image/jpeg', 0.85);
-        const res = await fetch('/api/v1/analysis/analyze-image', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            image, symbol: $('symbol').value.trim().toUpperCase(),
-            timeframe: $('tf').value, includeRules: false,
-          }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.details || body.error);
-        const v = body.data.vision;
-        $('vEmpty').classList.add('hidden'); $('vBody').classList.remove('hidden');
-        $('vSide').textContent = v.signal; $('vSide').className = 'side ' + v.signal;
-        $('vConf').textContent = `${v.confidence}% confidence`;
-        $('vEntry').textContent = fmt(v.entry_price); $('vTarget').textContent = fmt(v.target_price);
-        $('vStop').textContent = fmt(v.stop_loss); $('vTrend').textContent = v.trend;
-        $('vReason').textContent = v.narrative || '';
-        $('vCaveats').textContent = v.caveats ? 'Caveats: ' + v.caveats : '';
-        $('vPats').innerHTML = '';
-        for (const p of [...new Set(v.patterns_detected || [])]) {
-          const c = document.createElement('span'); c.className = 'pat'; c.textContent = p; $('vPats').appendChild(c);
-        }
-        $('vMeta').textContent = `${v.model_version} · ${v.usage?.input_tokens ?? '?'} in / ${v.usage?.output_tokens ?? '?'} out tokens`;
-      } catch (e) {
-        setErr('AI vision: ' + e.message);
-      } finally {
-        btn.disabled = false; btn.textContent = '📷 Analyze chart with AI';
-      }
-    }
-
     function scheduleRefresh() {
       if (refreshTimer) clearInterval(refreshTimer);
       if ($('auto').checked) refreshTimer = setInterval(load, 20_000);
@@ -491,57 +435,7 @@
       loadSettings();
     }
 
-    // ---- Compare providers on the same chart image ----
-    function renderVisionInto(container, label, v, err) {
-      const card = document.createElement('div');
-      card.className = 'card';
-      if (err) {
-        card.innerHTML = `<h2>${label}</h2><div class="err">${err}</div>`;
-      } else {
-        const pats = [...new Set(v.patterns_detected || [])].map(p => `<span class="pat">${p}</span>`).join('');
-        card.innerHTML = `<h2>${label} · ${v.model_version.replace('vision:', '')}</h2>
-          <div class="sig"><span class="side ${v.signal}">${v.signal}</span><span class="conf">${v.confidence}% · ${v.trend}</span></div>
-          <div class="grid">
-            <div class="cell"><div class="k">Entry</div><div class="v">${fmt(v.entry_price)}</div></div>
-            <div class="cell"><div class="k">Target</div><div class="v">${fmt(v.target_price)}</div></div>
-            <div class="cell"><div class="k">Stop</div><div class="v">${fmt(v.stop_loss)}</div></div>
-            <div class="cell"><div class="k">Tokens</div><div class="v" style="font-size:12px;">${v.usage?.input_tokens ?? '?'}/${v.usage?.output_tokens ?? '?'}</div></div>
-          </div>
-          <div class="reason">${v.narrative || ''}</div>
-          <div class="pats">${pats}</div>`;
-      }
-      container.appendChild(card);
-    }
-
-    async function runProvider(image, provider) {
-      const res = await fetch('/api/v1/analysis/analyze-image', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image, symbol: $('symbol').value.trim().toUpperCase(), timeframe: $('tf').value, includeRules: false, provider }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.details || body.error);
-      return body.data.vision;
-    }
-
-    async function compareProviders() {
-      if (!candles.length) { setErr('Load a chart first.'); return; }
-      const btn = $('compare'); btn.disabled = true; btn.textContent = '⚖️ Comparing…'; setErr('');
-      $('compareBox').classList.remove('hidden');
-      $('compareCols').innerHTML = '<div class="muted" style="padding:8px;">Running Gemini and Groq on this chart…</div>';
-      const image = $('chart').toDataURL('image/jpeg', 0.85);
-      const results = await Promise.allSettled([runProvider(image, 'gemini'), runProvider(image, 'groq')]);
-      $('compareCols').innerHTML = '';
-      const labels = ['Gemini', 'Groq'];
-      results.forEach((r, i) => {
-        if (r.status === 'fulfilled') renderVisionInto($('compareCols'), labels[i], r.value);
-        else renderVisionInto($('compareCols'), labels[i], null, r.reason.message);
-      });
-      btn.disabled = false; btn.textContent = '⚖️ Compare providers';
-    }
-
     $('go').onclick = load;
-    $('vision').onclick = analyzeVision;
-    $('compare').onclick = compareProviders;
     async function runDiagnostics() {
       const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
       $('diagBox').classList.remove('hidden');

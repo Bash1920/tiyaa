@@ -239,40 +239,6 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
-  // Find the chart region so the background can crop the screenshot to just the
-  // candles (TradingView etc. surround the chart with toolbars and panels that
-  // confuse the vision model). Heuristic: the largest on-screen <canvas>.
-  function findChartBounds() {
-    let best = null, bestArea = 0;
-    for (const cv of document.querySelectorAll('canvas')) {
-      const r = cv.getBoundingClientRect();
-      if (r.width < 250 || r.height < 180) continue;
-      if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-      const area = r.width * r.height;
-      if (area > bestArea) { bestArea = area; best = r; }
-    }
-    if (!best) return null;
-    const left = Math.max(0, best.left), top = Math.max(0, best.top);
-    const width = Math.min(innerWidth, best.right) - left;
-    const height = Math.min(innerHeight, best.bottom) - top;
-    if (width < 150 || height < 120) return null;
-    return { left, top, width, height, dpr: window.devicePixelRatio || 1 };
-  }
-
-  // Background asks us to prep before it captures the visible tab: hide our own
-  // panel (so it isn't in the shot) and report the chart bounds + symbol.
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg.action === 'prepare_capture') {
-      const host = document.getElementById('tiyaa-root');
-      if (host) {
-        host.style.visibility = 'hidden';
-        setTimeout(() => { host.style.visibility = ''; }, 2500);
-      }
-      sendResponse({ ok: true, bounds: findChartBounds(), symbol: detectSymbol() });
-      return true;
-    }
-  });
-
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

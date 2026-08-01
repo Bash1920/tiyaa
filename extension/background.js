@@ -19,38 +19,6 @@ async function apiFetch(path, options = {}) {
   return body;
 }
 
-// Crop a captured screenshot to the chart region (if known) and scale it so the
-// longest side is <= maxEdge. Uses OffscreenCanvas (MV3 service-worker safe).
-// Cropping removes the site's toolbars/panels so the vision model sees only the
-// candles; scaling keeps the token cost small.
-async function cropAndScale(dataUrl, bounds, maxEdge, quality) {
-  try {
-    const blob = await (await fetch(dataUrl)).blob();
-    const bitmap = await createImageBitmap(blob);
-    let sx = 0, sy = 0, sw = bitmap.width, sh = bitmap.height;
-    if (bounds && bounds.width > 50 && bounds.height > 50) {
-      const dpr = bounds.dpr || 1; // captureVisibleTab is in physical px; rects are CSS px
-      sx = Math.max(0, Math.round(bounds.left * dpr));
-      sy = Math.max(0, Math.round(bounds.top * dpr));
-      sw = Math.min(bitmap.width - sx, Math.round(bounds.width * dpr));
-      sh = Math.min(bitmap.height - sy, Math.round(bounds.height * dpr));
-    }
-    const scale = Math.min(1, maxEdge / Math.max(sw, sh));
-    const w = Math.max(1, Math.round(sw * scale));
-    const h = Math.max(1, Math.round(sh * scale));
-    const canvas = new OffscreenCanvas(w, h);
-    canvas.getContext('2d').drawImage(bitmap, sx, sy, sw, sh, 0, 0, w, h);
-    const out = await canvas.convertToBlob({ type: 'image/jpeg', quality });
-    const buf = await out.arrayBuffer();
-    let bin = '';
-    const bytes = new Uint8Array(buf);
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return `data:image/jpeg;base64,${btoa(bin)}`;
-  } catch {
-    return dataUrl; // fall back to the raw capture if processing fails
-  }
-}
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     try {
@@ -73,38 +41,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             body: JSON.stringify({
               symbol: msg.symbol,
               timeframe: msg.timeframe || '1h',
-            }),
-          });
-          sendResponse({ ok: true, data: body.data });
-          break;
-        }
-        case 'analyze_image': {
-          // Ask the page's content script for the chart region + symbol, and let
-          // it hide our overlay panel before we capture.
-          let bounds = null, detectedSymbol = null;
-          try {
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            const info = await chrome.tabs.sendMessage(tab.id, { action: 'prepare_capture' });
-            if (info?.ok) { bounds = info.bounds; detectedSymbol = info.symbol; }
-          } catch { /* no content script on this page — capture full frame */ }
-
-          await new Promise((r) => setTimeout(r, 150)); // let the panel hide
-
-          // Capture the visible tab (activeTab granted by the action click).
-          const rawDataUrl = await chrome.tabs.captureVisibleTab(null, {
-            format: 'jpeg',
-            quality: 92,
-          });
-          // Crop to the chart and scale down (keeps tokens small, image clean).
-          const image = await cropAndScale(rawDataUrl, bounds, 1280, 0.85);
-          const { visionProvider } = await getSettings();
-          const body = await apiFetch('/api/v1/analysis/analyze-image', {
-            method: 'POST',
-            body: JSON.stringify({
-              image,
-              symbol: msg.symbol || detectedSymbol || undefined,
-              timeframe: msg.timeframe || undefined,
-              provider: visionProvider && visionProvider !== 'auto' ? visionProvider : undefined,
             }),
           });
           sendResponse({ ok: true, data: body.data });
