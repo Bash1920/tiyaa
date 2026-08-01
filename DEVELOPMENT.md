@@ -1,0 +1,256 @@
+# Tiyaa.ai — development record
+
+What this system is, what has been measured, and what was tried and rejected.
+Written so the next person (or the next session) does not repeat work that has
+already been done and disproved.
+
+---
+
+## 1. What it is
+
+A rule-based trading signal engine with a web UI and a Chrome extension.
+
+```
+ml/analyze_chart.py     indicator votes -> BUY / SELL / HOLD, ATR-based exits
+ml/indicators.py        RSI, MACD, SMA, Bollinger, ATR, OBV
+ml/patterns.py          candlestick patterns, support/resistance
+ml/market_state.py      ADX-based regime detection (reported, not weighted)
+ml/smc.py               market structure, FVG, order blocks (structure only is used)
+ml/ema_signal.py        EMA signal line — the trend check
+backend/                Node API, SQLite, integrity monitor, outcome resolver
+extension/              MV3 popup + on-chart panel
+```
+
+Data: Binance for crypto and spot gold (via PAXG), Yahoo for stocks, indices,
+forex.
+
+---
+
+## 2. Current configuration
+
+| | |
+|---|---|
+| Exit profile | `legacy` — stop 1.0×ATR, target 2.0×ATR, R:R 2.0 |
+| Set by | `TIYAA_EXITS=legacy` in the server environment |
+| Timeframe to trade | **1h only** |
+| Verdict to act on | **TAKE only** (8/8 checks) |
+| Challenger tracked | `v2` (stop 2.5 / target 1.5) via the A/B |
+
+Start the server:
+
+```bash
+cd ~/adirah-replica/backend && TIYAA_EXITS=legacy nohup npm start >> server.log 2>&1 & disown
+```
+
+Omitting `TIYAA_EXITS=legacy` silently reverts to `v2`, which has a 2.5× wider
+stop and therefore needs ~2.5× smaller positions. This is the one way the
+configuration undoes itself unnoticed.
+
+---
+
+## 3. The checklist (8 items, all required for TAKE)
+
+1. Directional signal — BUY or SELL, not HOLD
+2. Confidence ≥ 60%
+3. **Trend alignment** — price on the correct side of EMA21 **and** the line sloping that way
+4. RSI not contrarian — BUY with RSI < 60, SELL with RSI > 40
+5. MACD confirms
+6. Confirming pattern — at least one aligned candlestick pattern
+7. **Structure agrees** — SMC structure matches the direction
+8. Timing is fresh
+
+TAKE requires **all eight**. Allowing one failure diluted the gate from +0.356R
+to +0.014R, because the failing check was Trend alignment 40% of the time — a
+green badge on a BUY while price sat under both moving averages.
+
+Missing data **fails** a check. Treating "unknown" as agreement turns a veto
+into a rubber stamp.
+
+---
+
+## 4. Measured results
+
+All on 1h, BTC/ETH/XAU/SOL, ~1000 bars each, legacy exits unless stated.
+
+### The gate
+
+| Population | n | Win% | Expectancy | 95% CI |
+|---|---|---|---|---|
+| All directional signals | 3109 | 32% | −0.020R | [−0.066, +0.026] |
+| TAKE at ≥6/7 (old, diluted) | 1208 | — | +0.014R | [−0.054, +0.082] |
+| **TAKE at 8/8 (current)** | **89** | **47%** | **+0.303R** | **[+0.031, +0.575]** |
+
+**The TAKE gate is NOT stable across a 60/40 split:**
+
+```
+first 60% : 31% win, −0.039R
+last  40% : 65% win, +0.763R
+```
+
+The +0.303R headline is the average of a losing half and a winning half. Treat
+it as unconfirmed until the live record says otherwise.
+
+### Frequency per instrument
+
+| Symbol | TAKEs/week | TAKEs/month | Win% | Expectancy |
+|---|---|---|---|---|
+| BTC-USD | 5.7 | 24.5 | 63% | +0.706R |
+| ETH-USD | 3.2 | 13.7 | 60% | +0.421R |
+| XAUUSD | 4.9 | 20.9 | 30% | −0.069R |
+| Combined | ~13.8 | ~59 | 50% | +0.366R |
+
+Per-instrument samples are 19–34. A single instrument's win rate on 19 trades
+swings 15 points on luck alone. Do not treat 63% as a property of BTC.
+
+### Timeframes (live record, all instruments)
+
+| | n | Win% | Expectancy |
+|---|---|---|---|
+| 1h | 250 | 37% | **+0.084R** |
+| 15m | 612 | 30% | −0.090R |
+| 5m | 121 | 42% | +0.107R |
+
+1h is the only timeframe with a defensible edge. 15m loses on the largest
+sample in the record.
+
+### Does the engine beat a coin flip?
+
+| Entries | Exits | Expectancy | Edge from signals |
+|---|---|---|---|
+| Rule engine | legacy | −0.021R | **+0.083R** |
+| Coin flip | legacy | −0.104R | — |
+| Rule engine | v2 | +0.100R | +0.029R |
+| Coin flip | v2 | +0.070R | — |
+
+The signals are real but modest. Note that a coin flip is profitable under v2
+exits — most of v2's edge is exit geometry, not signal quality.
+
+---
+
+## 5. Tried and REJECTED — do not retry without new evidence
+
+| Idea | Result |
+|---|---|
+| Market-state vote weighting | BTC −0.024R → −0.140R. Weights neutralised, then removed. |
+| Higher-timeframe vote weighting | Worse on BTC, ETH, gold. Removed. |
+| Chart patterns (double top, H&S…) | ETH +0.084R → −0.008R. File deleted. |
+| Momentum-only (drop reversion votes) | −0.057R, worse than the blend. |
+| Breakeven stop (`be` profile) | Lost at every arm level across 3091 paired signals, monotone. Deleted. |
+| SMC fair value gaps | −0.108R |
+| SMC order blocks | −0.152R |
+| SMC BOS/CHoCH events | −0.153R |
+| EMA + ADX gate | Costs ~0.026R vs slope alone |
+| EMA + higher-timeframe agreement | +0.082R → −0.015R |
+| Premium tier above TAKE (7 candidates) | **Every one worse than TAKE itself** |
+| More candlestick patterns | None of the 7 existing ones clears zero; Shooting Star is reliably −0.321R |
+
+**Pattern across every attempt: adding evidence made results worse. Only
+subtraction — filtering, tightening, removing — ever helped.**
+
+---
+
+## 6. Accepted and shipped
+
+| Change | Why |
+|---|---|
+| Strict TAKE (8/8) | +0.014R → +0.356R when one failure is disallowed |
+| SMC structure as a veto | Signals against structure: −0.151R [−0.202, −0.099], excludes zero. Held out-of-sample: +0.052R IS → +0.056R OOS |
+| EMA21+slope replacing SMA20/50 | SMA fails out-of-sample (+0.116R → −0.025R); EMA holds (+0.080R → +0.149R). Also doubles qualifying signals |
+
+---
+
+## 7. Bugs found and fixed (in order)
+
+1. **Timeframe validation** — invalid timeframes silently defaulted; now 400.
+2. **Forex precision** — fixed 4 decimals broke EUR/USD; R:R showed 2.0 when it was 1.875. Now scales with price magnitude.
+3. **Gold was futures, not spot** — `XAUUSD` resolved to `GC=F`, ~1.48% away from a spot chart. Now routes to PAXG (0.09%). Futures remain as `GOLDFUT`.
+4. **Symbol fragmentation** — BTC stored under six names, splitting its record and defeating the per-candle dedupe. `canonicalSymbol()` now gives one identity per instrument.
+5. **Gap detection cried wolf** — counted overnight and weekend closes as missing data. Now distinguishes structural gaps (long or recurring) from real dropouts; crypto is exempt since it trades 24/7.
+6. **"Data lagging" on closed markets** — blamed the feed for a shut exchange.
+7. **Fabricated expiries** — `evaluateOutcome` could not tell "no candle hit the target" from "we have no candles", and marked unobserved windows as expired at 0R. Now leaves them pending.
+8. **Auto-detect read the price as the symbol** — TradingView titles lead with the last price, so `"64,433.50 BTCUSD.P"` yielded the instrument `64`.
+9. **Extension needed a reload after every analysis** — no retry when Chrome had idled out the MV3 service worker. The on-chart panel refreshes on the same ~30s cadence Chrome uses to sleep it.
+10. **Diluted TAKE** — the gate allowed one failing check; 40% of the time it was the trend check.
+11. **Lazy outcome resolution** — outcomes only scored when a symbol was opened, so 919 signals aged out and can never be judged. Background resolver added.
+12. **Verdict never persisted** — the checklist result was computed, rendered and discarded, so the gate could not be measured from the record at all.
+
+---
+
+## 8. Known limitations
+
+- **No transaction-cost model.** Every figure above is gross. Estimated drag:
+  ~0.21R on legacy exits (1×ATR stop), ~0.084R on v2 (2.5×ATR). On a +0.303R
+  gate that is 69% and 28% of the edge respectively. **This is the largest
+  unmeasured risk in the project.**
+- **43% of stored signals have a known outcome.** 919 are permanently
+  unjudgeable (pre-date the background resolver). Every historical measurement
+  used that biased subset.
+- **Verdicts are stored only from 1 Aug 2026.** Earlier rows cannot be counted
+  toward the track record.
+- **Samples are small.** The gate rests on 89 backtested signals and zero live
+  resolved ones.
+- **Backtests over-promised three times** in one session — v2 exits, the SMC
+  premium tier, and the TAKE+structure combination. Each was caught only by
+  walk-forward. Trust nothing here that has not been split-tested.
+
+---
+
+## 9. What to do next
+
+**Nothing, for about three months.** Let the record accumulate.
+
+Check progress:
+
+```bash
+curl -s localhost:3000/api/v1/track-record | python3 -m json.tool
+```
+
+| Milestone | ETA at ~14 TAKEs/week | Meaning |
+|---|---|---|
+| 30 resolved | ~3 weeks | first honest read |
+| 100 resolved | ~7 weeks | interval tight enough to act on |
+| 150 resolved | ~11 weeks | confirmed or refuted |
+
+`edge_confirmed` requires **both** ≥100 resolved **and** a 95% interval clearing
+zero. It will report `edge_refuted` just as readily.
+
+Ranked work, if any:
+
+1. **Transaction-cost model** — free to build, and it decides whether the rest
+   matters. Needs the real fee schedule, typical spread, and market vs limit.
+2. **Diversify instruments** — the closest thing to a free lunch; 37 are
+   already supported.
+3. **Journal actual fills** — signal price vs fill price is your real slippage.
+4. **Re-fit exits quarterly**, walk-forward, adopt only if out-of-sample holds.
+
+---
+
+## 10. Operating notes
+
+- `chrome://extensions` → ⟳ after any change under `extension/`.
+- "service worker (Inactive)" is normal in MV3 and needs no action.
+- The home directory `/Users/gauravghosh` is also a git repo containing
+  `Documents/`, `Library/` and `.zsh_history`. **Never push from there.** This
+  project has its own repo.
+- `backend/.env` and `backend/config.json` hold API keys and are gitignored.
+- Restarting: kill first, wait for the port, then start — a bare restart hits
+  `EADDRINUSE` and the new process dies silently.
+
+---
+
+## 11. The honest summary
+
+As instrumentation this is good: integrity monitoring that tells a closed market
+from a broken feed, parallel A/B on identical bars, walk-forward validation that
+caught three bad calls, and failed experiments recorded so they are not retried.
+
+As a proven trading system it is **unproven**. Overall expectancy across ~1100
+resolved trades is roughly flat. The edge lives in a 2.9% slice measured on 89
+backtested samples that do not agree with themselves across halves, before any
+transaction costs.
+
+Win rate is a dial, not an achievement: 97% is available today by moving the
+target to 0.1×ATR, and it loses money. The most profitable configuration on this
+data wins 36% of the time.
+
+The next real milestone is not a feature. It is 150 resolved TAKE signals.
