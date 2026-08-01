@@ -4,10 +4,40 @@ function fmt(v) {
   return v == null ? '–' : (+v >= 1000 ? (+v).toFixed(2) : (+v).toPrecision(5));
 }
 
-async function send(msg) {
-  const res = await chrome.runtime.sendMessage(msg);
-  if (!res?.ok) throw new Error(res?.error || 'no response');
-  return res.data;
+// Chrome stops the MV3 service worker after ~30s idle and restarts it when a
+// message arrives. That restart is not instant, so the first sendMessage after
+// a quiet spell can reject before the worker is listening. Without a retry that
+// looks like a broken extension, and reloading only "fixes" it because a fresh
+// worker happens to be awake.
+//
+// Only pre-flight failures are retried — the ones whose text says the message
+// never reached a listener. "Port closed" is deliberately NOT retried: the
+// worker may have already started the request, and retrying would run it twice.
+// Not included: "Extension context invalidated" — that means THIS page's context
+// is dead (the extension was reloaded under it), so retrying cannot succeed and
+// would only delay a clear error.
+const WAKING_UP = /Could not establish connection|Receiving end does not exist/i;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function send(msg, { tries = 3, timeoutMs = 60000 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    try {
+      const res = await Promise.race([
+        chrome.runtime.sendMessage(msg),
+        // A worker killed mid-request never calls sendResponse, and the promise
+        // then hangs for ever. Fail loudly instead of spinning silently.
+        sleep(timeoutMs).then(() => { throw new Error('backend timed out'); }),
+      ]);
+      if (!res?.ok) throw new Error(res?.error || 'no response');
+      return res.data;
+    } catch (e) {
+      lastErr = e;
+      if (attempt === tries - 1 || !WAKING_UP.test(e.message || '')) throw e;
+      await sleep(200 * (attempt + 1)); // give the worker time to come up
+    }
+  }
+  throw lastErr;
 }
 
 async function analyze() {

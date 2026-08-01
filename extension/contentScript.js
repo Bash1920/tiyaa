@@ -13,6 +13,31 @@
     settings: { refreshSec: 30, minConfidence: 60 },
   };
 
+  // Chrome idles out the MV3 service worker after ~30s, and this panel refreshes
+  // on roughly the same cadence, so a refresh regularly arrives while the worker
+  // is being torn down. The message then rejects before any listener sees it.
+  // Retrying briefly lets the worker finish waking, which is what makes the
+  // panel stop needing a manual extension reload.
+  //
+  // Only pre-flight failures retry. "Port closed" is excluded on purpose: the
+  // worker may already have issued the request, and a retry would repeat it.
+  const WAKING_UP = /Could not establish connection|Receiving end does not exist/i;
+  const napp = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function sendToWorker(msg, tries = 3) {
+    let lastErr;
+    for (let attempt = 0; attempt < tries; attempt += 1) {
+      try {
+        return await chrome.runtime.sendMessage(msg);
+      } catch (e) {
+        lastErr = e;
+        if (attempt === tries - 1 || !WAKING_UP.test(e.message || '')) throw e;
+        await napp(200 * (attempt + 1));
+      }
+    }
+    throw lastErr;
+  }
+
   // ---- Symbol detection per host ----
   function detectSymbol() {
     const host = location.hostname;
@@ -209,19 +234,23 @@
     }
     if (manual) els.side.textContent = '…';
     try {
-      const res = await chrome.runtime.sendMessage({
-        action: 'analyze', symbol, timeframe: state.timeframe,
-      });
+      const res = await sendToWorker({ action: 'analyze', symbol, timeframe: state.timeframe });
       if (!res?.ok) throw new Error(res?.error || 'no response from backend');
       render(res.data);
     } catch (e) {
-      renderError(`Backend unreachable: ${e.message}. Is the server running on localhost:3000?`);
+      // Distinguish "the worker was asleep" from "your server is down". The old
+      // message blamed the backend for both, which sends you debugging the wrong
+      // thing — this panel refreshes on the same ~30s cadence Chrome uses to
+      // idle out the service worker, so the two collide constantly.
+      renderError(WAKING_UP.test(e.message || '')
+        ? 'Extension worker was waking up — will retry on the next refresh.'
+        : `Backend unreachable: ${e.message}. Is the server running on localhost:3000?`);
     }
   }
 
   async function init() {
     try {
-      const res = await chrome.runtime.sendMessage({ action: 'get_settings' });
+      const res = await sendToWorker({ action: 'get_settings' });
       if (res?.ok) state.settings = { ...state.settings, ...res.data };
     } catch { /* defaults */ }
 
