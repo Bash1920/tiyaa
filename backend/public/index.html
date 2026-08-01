@@ -491,21 +491,11 @@
       calc();
     }
 
-    // Both exit models on the SAME signal, side by side. Direction, entry and
-    // confidence are shared — only where the target and stop sit differs, which
-    // is exactly what is being compared. Both are tracked live; the scorecard
-    // is at /api/v1/ab-test.
-    const PROFILE_NOTE = {
-      v2: 'wide stop, near target — wins often, small wins',
-      legacy: 'tight stop, far target — wins rarely, big wins',
-    };
-
     $('diag').onclick = runDiagnostics;
     $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && load());
     $('tf').onchange = load;
     $('auto').onchange = scheduleRefresh;
 
-    loadSettings();
     load();
     scheduleRefresh();
   </script>
