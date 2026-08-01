@@ -198,6 +198,7 @@
         </div>
         <div class="reason" id="rReason"></div>
         <div class="pats" id="rPats"></div>
+        <div id="rRisk" class="variants hidden"></div>
         <div id="rVariants" class="variants hidden"></div>
         <div id="llmBox" class="variants hidden"></div>
       </div>
@@ -317,6 +318,7 @@
         // way to tell which exits produced these levels is to divide them.
         $('rRR').textContent = s.risk_reward_ratio != null
           ? `${s.risk_reward_ratio}  ·  ${s.exit_profile || '?'}` : '–';
+        renderRisk(s);
         renderVariants(s);
         $('rReason').textContent = s.reason || '';
         $('rPats').innerHTML = '';
@@ -489,6 +491,64 @@
         $('diagBody').innerHTML = `<span style="color:#f87171">System check failed: ${e.message}</span>`;
       } finally { btn.disabled=false; btn.textContent='🩺 System check'; }
     }
+    // Risk / reward magnitudes for this signal, plus position sizing.
+    //
+    // The RATIO is deliberately de-emphasised: exits are fixed ATR multiples so
+    // it reads 2.0 on every signal and carries no information. What changes is
+    // the SIZE of the risk — the same rule gives a 0.2% stop on a quiet bar and
+    // a 1.5% stop on a violent one, and sizing by habit across those two takes
+    // wildly different real risk.
+    //
+    // The risk amount is entered by the user and remembered. This converts it
+    // into a position size; it never suggests what to risk.
+    function renderRisk(s) {
+      const box = $('rRisk');
+      const r = s.risk;
+      if (!r) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      const saved = localStorage.getItem('tiyaaRiskAmount') || '';
+      const dirCls = r.direction === 'LONG' ? 'BUY' : 'SELL';
+      box.innerHTML = `<h4>Risk &amp; reward — <span class="${dirCls}">${r.direction}</span> from ${fmt(r.entry)}</h4>`
+        + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
+        + '<th></th><th>price</th><th>distance</th><th>% of entry</th></tr></thead><tbody>'
+        + `<tr><td style="color:#f87171">RISK — stop</td><td>${fmt(r.stop)}</td>`
+        + `<td>${r.risk_points}</td><td>${r.risk_pct}%</td></tr>`
+        + `<tr><td style="color:#4ade80">REWARD — target</td><td>${fmt(r.target)}</td>`
+        + `<td>${r.reward_points}</td><td>${r.reward_pct}%</td></tr>`
+        + '</tbody></table></div>'
+        + `<div class="muted" style="font-size:11px;margin-top:6px">R:R ${r.risk_reward} `
+        + `(fixed by the exit profile — same on every signal) · volatility ATR ${r.atr_pct}% of price</div>`
+        + '<div style="margin-top:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+        + '<label style="font-size:12px;color:#9aa4b2">If I risk</label>'
+        + `<input id="riskAmt" type="number" min="0" step="any" value="${saved}" placeholder="amount"`
+        + ' style="width:110px;padding:5px 8px;font-size:13px">'
+        + '<span id="riskOut" class="muted" style="font-size:12px"></span></div>'
+        + '<div class="muted" style="font-size:10px;margin-top:5px">'
+        + 'You choose the amount — the app never suggests one. Assumes 1 unit of the quoted '
+        + 'instrument; apply your broker\'s lot size or contract multiplier on top.</div>';
+
+      const amt = $('riskAmt'), out = $('riskOut');
+      const calc = () => {
+        const v = parseFloat(amt.value);
+        if (!(v > 0)) { out.textContent = ''; localStorage.removeItem('tiyaaRiskAmount'); return; }
+        localStorage.setItem('tiyaaRiskAmount', amt.value);
+        const units = v / r.risk_points;
+        const gain = units * r.reward_points;
+        const notional = units * r.entry;
+        const mult = notional / v;
+        out.innerHTML = `→ <b>${units.toFixed(units < 1 ? 6 : 3)}</b> units `
+          + `(notional ${notional.toFixed(2)}) · `
+          + `<span style="color:#f87171">lose ${v.toFixed(2)}</span> if stopped, `
+          + `<span style="color:#4ade80">gain ${gain.toFixed(2)}</span> at target`
+          + (mult >= 50
+            ? `<div style="color:#fbbf24;margin-top:4px">⚠ notional is ${Math.round(mult)}x your risk `
+              + `because the stop is only ${r.risk_pct}% away — a gap through it loses more than ${v.toFixed(2)}.</div>`
+            : '');
+      };
+      amt.oninput = calc;
+      calc();
+    }
+
     // Both exit models on the SAME signal, side by side. Direction, entry and
     // confidence are shared — only where the target and stop sit differs, which
     // is exactly what is being compared. Both are tracked live; the scorecard

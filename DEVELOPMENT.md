@@ -176,6 +176,27 @@ subtraction — filtering, tightening, removing — ever helped.**
 
 ---
 
+## 7b. Risk profile (added 1 Aug 2026)
+
+Every directional signal carries a `risk` block: LONG/SHORT, risk and reward in
+points and as a % of entry, ATR as a % (volatility context), and the sizing
+arithmetic.
+
+The R:R RATIO is deliberately de-emphasised — exits are fixed ATR multiples, so
+it reads 2.0 on every signal and carries no information. What varies, and what
+decides whether a trade is sane, is the SIZE of the risk: the same 1xATR stop is
+0.23% of price on a quiet BTC bar and over 1% on a violent one.
+
+Position size is a CALCULATOR, not a recommendation. The user enters what they
+are willing to risk; the app converts it to units. It never suggests an amount,
+because that depends on account size and tolerance which the app does not know.
+
+It also flags exposure: a tight stop necessarily produces a large notional
+(risking 5000 on a 0.13% stop is a ~3.9M position, 775x the risk amount). That
+is correct arithmetic, but a gap through the stop loses in proportion to
+notional rather than to the intended risk, so it is stated rather than left to
+be discovered.
+
 ## 8. Known limitations
 
 - **No transaction-cost model.** Every figure above is gross. Estimated drag:

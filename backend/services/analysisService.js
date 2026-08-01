@@ -37,6 +37,7 @@ function runPythonAnalysis(symbol, timeframe, data) {
 
 const timing = require('./signalTiming');
 const { buildConfirmation } = require('./confirmation');
+const { buildRiskProfile } = require('./riskProfile');
 const signalIntegrity = require('./signalIntegrity');
 
 // Attach validity window + freshness + confirmation checklist to a
@@ -52,6 +53,10 @@ function withTiming(result) {
     result.valid_until_iso = e.valid_until_iso;
   }
   result.confirmation = buildConfirmation(result);
+  // Risk/reward magnitudes and the sizing arithmetic. Attached to every
+  // directional signal because the ratio alone (fixed at 2.0 by the exit
+  // profile) says nothing about how much is actually at stake on THIS trade.
+  result.risk = buildRiskProfile(result);
   return result;
 }
 
