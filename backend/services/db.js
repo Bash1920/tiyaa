@@ -59,6 +59,14 @@ for (const col of [
   // their stop moves at all.
   'arm_price REAL',
   'alt_arm_price REAL',
+  // The checklist verdict, persisted. It used to be computed, rendered, and
+  // discarded — which meant the one question that actually matters, "how are my
+  // TAKE signals doing?", could not be asked of the record at all. Every
+  // measurement of the gate had to reconstruct it from a proxy.
+  'verdict TEXT',
+  'check_score INTEGER',
+  'check_max INTEGER',
+  'checks_failed TEXT',
 ]) {
   try { db.exec(`ALTER TABLE trading_signals ADD COLUMN ${col}`); } catch { /* already exists */ }
 }
@@ -89,8 +97,9 @@ const insertSignal = db.prepare(`
      confidence, risk_reward_ratio, timeframe, reason, patterns_detected, model_version,
      signal_epoch, valid_until, bars_valid, outcome, bar_time,
      exit_profile, alt_profile, alt_target_price, alt_stop_loss, alt_risk_reward_ratio, alt_outcome,
-     arm_price, alt_arm_price)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     arm_price, alt_arm_price,
+     verdict, check_score, check_max, checks_failed)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   RETURNING id
 `);
 
@@ -146,7 +155,15 @@ function storeSignal(s) {
     s.exit_profile ?? null,
     alt?.name ?? null, alt?.target_price ?? null, alt?.stop_loss ?? null,
     alt?.risk_reward_ratio ?? null, (alt && trackable) ? 'pending' : null,
-    s.arm_price ?? null, alt?.arm_price ?? null
+    s.arm_price ?? null, alt?.arm_price ?? null,
+    // The confirmation object is attached after the signal is built, so it may
+    // legitimately be absent (raw-data analyses skip it). Nulls are honest here.
+    s.confirmation?.verdict ?? null,
+    s.confirmation?.score ?? null,
+    s.confirmation?.max ?? null,
+    s.confirmation
+      ? JSON.stringify((s.confirmation.checks || []).filter((c) => !c.pass).map((c) => c.label))
+      : null
   );
   return row?.id;
 }

@@ -62,10 +62,13 @@ async function analyzeSymbol(symbol, timeframe = '5m', lookback = 200) {
   // Store under one canonical name per instrument so the record, the
   // per-candle dedupe and history lookups all see a single BTC, not six.
   // result.symbol keeps whatever the user typed, for display.
+  // withTiming FIRST: it attaches the confirmation checklist, and the store
+  // persists the verdict. Storing before it ran wrote a null verdict on every
+  // row, which is exactly the gap that made the gate unmeasurable.
+  withTiming(result);
   try {
     db.storeSignal({ ...result, symbol: marketData.canonicalSymbol(symbol) });
   } catch (e) { console.error('signal store failed:', e.message); }
-  withTiming(result);
   // Self-check the finished signal. Observation only — never alters the signal.
   const resolved = marketData.resolveSymbol(symbol);
   const source = marketData.isCrypto(resolved) ? 'binance' : 'yahoo';
@@ -80,8 +83,8 @@ async function analyzeSymbol(symbol, timeframe = '5m', lookback = 200) {
 // Analyze caller-provided candles (e.g. extracted by the extension) without fetching.
 async function analyzeRawData(symbol, timeframe, data) {
   const result = await runPythonAnalysis(symbol, timeframe, data);
+  withTiming(result); // must precede the store — it attaches the verdict
   try { db.storeSignal(result); } catch (e) { console.error('signal store failed:', e.message); }
-  withTiming(result);
   result.integrity = signalIntegrity.checkSignal(result, data, 'caller');
   return result;
 }
@@ -165,11 +168,11 @@ async function analyzeSymbolWithLlm(symbol, timeframe = '1h', lookback = 200, pr
     llm_usage: d.usage,
   };
 
+  withTiming(result); // must precede the store — it attaches the verdict
   try {
     db.storeSignal({ ...result, symbol: marketData.canonicalSymbol(symbol) });
   } catch (e) { console.error('llm signal store failed:', e.message); }
 
-  withTiming(result);
   const resolved = marketData.resolveSymbol(symbol);
   const source = marketData.isCrypto(resolved) ? 'binance' : 'yahoo';
   result.integrity = signalIntegrity.checkSignal(result, candles, source, resolved);

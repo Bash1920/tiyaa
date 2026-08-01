@@ -22,6 +22,7 @@ app.use('/api/v1/settings', require('./routes/settings'));
 app.use('/api/v1/diagnostics', require('./routes/diagnostics'));
 app.use('/api/v1/ab-test', require('./routes/abtest'));
 app.use('/api/v1/engine-compare', require('./routes/engineCompare'));
+app.use('/api/v1/track-record', require('./routes/trackRecord'));
 
 app.get('/health', (_req, res) =>
   res.json({ status: 'OK', timestamp: new Date().toISOString() })
