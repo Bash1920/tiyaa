@@ -61,7 +61,6 @@ async function analyze() {
     $('reason').textContent = sig.reason || '';
     renderTiming(sig);
     renderIntegrity(sig.integrity);
-    renderVariants(sig);
     renderConfirmation(sig.confirmation);
     await chrome.storage.local.set({ lastSymbol: symbol, lastTf: $('tf').value });
     loadHistory(symbol);
@@ -107,25 +106,6 @@ function renderRules(sig) {
   $('reason').textContent = sig.reason || '';
   renderTiming(sig);
   renderIntegrity(sig.integrity);
-  renderVariants(sig);
-}
-
-// Both exit models on this same signal. Without this the popup shows levels with
-// no way to tell which model produced them — and an R:R of 0.6 with no label
-// reads like a fault to anyone who remembers it being 2.0.
-function renderVariants(sig) {
-  const box = $('variants');
-  if (!box) return;
-  const v = sig.exit_variants;
-  if (!v || !['BUY', 'SELL'].includes(sig.signal)) { box.classList.add('hidden'); return; }
-  box.classList.remove('hidden');
-  const rows = Object.entries(v).map(([name, p]) => {
-    const on = name === sig.exit_profile;
-    return `<div class="vrow ${on ? 'on' : ''}"><span class="vn">${name}</span>`
-      + `<span>T ${fmt(p.target_price)}</span><span>S ${fmt(p.stop_loss)}</span>`
-      + `<span>R:R ${p.risk_reward_ratio}</span></div>`;
-  }).join('');
-  box.innerHTML = `<h4>Exit models — both enter ${sig.signal} at ${fmt(sig.entry_price)}</h4>` + rows;
 }
 
 // LLM signal, head-to-head with the rule engine on the same bar and entry.

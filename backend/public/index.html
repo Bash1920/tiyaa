@@ -199,7 +199,6 @@
         <div class="reason" id="rReason"></div>
         <div class="pats" id="rPats"></div>
         <div id="rRisk" class="variants hidden"></div>
-        <div id="rVariants" class="variants hidden"></div>
         <div id="llmBox" class="variants hidden"></div>
       </div>
 
@@ -319,7 +318,6 @@
         $('rRR').textContent = s.risk_reward_ratio != null
           ? `${s.risk_reward_ratio}  ·  ${s.exit_profile || '?'}` : '–';
         renderRisk(s);
-        renderVariants(s);
         $('rReason').textContent = s.reason || '';
         $('rPats').innerHTML = '';
         for (const p of [...new Set(s.patterns_detected || [])]) {
@@ -557,32 +555,6 @@
       v2: 'wide stop, near target — wins often, small wins',
       legacy: 'tight stop, far target — wins rarely, big wins',
     };
-    function renderVariants(s) {
-      const box = $('rVariants');
-      const v = s.exit_variants;
-      if (!v || !['BUY', 'SELL'].includes(s.signal)) { box.classList.add('hidden'); return; }
-      box.classList.remove('hidden');
-      const e = s.entry_price;
-      const rows = Object.entries(v).map(([name, p]) => {
-        const tDist = Math.abs(p.target_price - e);
-        const sDist = Math.abs(p.stop_loss - e);
-        const live = name === s.exit_profile;
-        return `<tr class="${live ? 'active' : ''}">`
-          + `<td>${name}</td><td>${fmt(p.target_price)}</td><td>${fmt(p.stop_loss)}</td>`
-          + `<td>${p.risk_reward_ratio}</td>`
-          + `<td class="muted">+${tDist.toFixed(tDist < 1 ? 5 : 2)} / −${sDist.toFixed(sDist < 1 ? 5 : 2)}</td>`
-          + `<td class="muted" style="font-size:11px">${PROFILE_NOTE[name] || ''}</td></tr>`;
-      }).join('');
-      // Name the shared entry explicitly. Listing only target and stop per model
-      // reads as though each model has its own entry, or none at all — the entry
-      // is decided by the rule engine and is the same for both.
-      box.innerHTML = `<h4>Exit models — both enter ${s.signal} at ${fmt(e)}; only exits differ</h4>`
-        + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
-        + '<th>model</th><th>target</th><th>stop</th><th>R:R</th><th>distance</th><th>character</th>'
-        + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
-        + '<div class="muted" style="font-size:10px;margin-top:7px">'
-        + 'Both are scored on every signal. <a href="/api/v1/ab-test" target="_blank">See the running scorecard →</a></div>';
-    }
 
     // LLM signal, run head-to-head with the rule engine on the same bar and the
     // same entry. Both are recorded, so the comparison accumulates whether or
