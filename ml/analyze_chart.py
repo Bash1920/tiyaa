@@ -17,6 +17,7 @@ import indicators
 import market_state
 import patterns as pat
 import smc
+import ema_signal
 
 # ---------------------------------------------------------------------------
 # Exit parameters. These are the ONLY fitted numbers in the engine; the vote
@@ -329,6 +330,22 @@ def main():
             # the vote instead would be the seventh attempt to improve this
             # engine by adding evidence; the previous six all measured worse.
             result["smc"] = smc.analyse(df)
+            # EMA signal line — the trend authority for the checklist, replacing
+            # the SMA20/50 cross. Measured on 1h across BTC/ETH/XAU/SOL:
+            #     SMA20/50      n=1210  35.8% win  +0.055R  [-0.014, +0.125]
+            #     EMA21+slope   n=1174  38.3% win  +0.108R  [+0.037, +0.179]
+            # and on a 60/40 walk-forward the SMA check fails out-of-sample
+            # (+0.116R -> -0.025R) while the EMA one holds (+0.080R -> +0.149R).
+            #
+            # ADX gating and higher-timeframe agreement are deliberately OFF.
+            # Both are supported by ema_signal.py and both measured WORSE here:
+            # the ADX gate cost ~0.026R, and requiring HTF agreement took the
+            # filter from +0.082R to -0.015R. They stay available, not enabled.
+            ema = ema_signal.analyse(df, timeframe)
+            result["ema_line"] = ema
+            result["ema_agrees"] = ema_signal.agrees_with(
+                ema, result.get("signal"), require_slope=True, require_trend=False,
+            )
 
         result.update(
             {

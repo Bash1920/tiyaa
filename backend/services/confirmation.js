@@ -22,13 +22,27 @@ function buildConfirmation(rule) {
     const conf = rule.confidence || 0;
     checks.push(check('Confidence ≥ 60%', conf >= 60, `confidence ${conf}%`));
 
-    // Trend alignment via SMA20 vs SMA50
-    if (ind.sma_20 != null && ind.sma_50 != null) {
-      const up = ind.sma_20 > ind.sma_50;
-      const pass = (side === 'BUY' && up) || (side === 'SELL' && !up);
-      checks.push(check('Trend alignment', pass, up ? 'uptrend (SMA20>SMA50)' : 'downtrend (SMA20<SMA50)'));
+    // Trend alignment via the EMA signal line: price on the right side of EMA21
+    // AND the line sloping that way. This replaced the SMA20/50 cross because
+    // the cross does not survive out-of-sample. Measured on 1h, BTC/ETH/XAU/SOL:
+    //     SMA20/50     n=1210  35.8% win  +0.055R  [-0.014, +0.125]
+    //     EMA21+slope  n=1174  38.3% win  +0.108R  [+0.037, +0.179]
+    // and on a 60/40 split the SMA check flips negative out-of-sample
+    // (+0.116R -> -0.025R) while the EMA one strengthens (+0.080R -> +0.149R).
+    // Inside the full checklist the swap also more than doubles the qualifying
+    // signals (80 -> 179) at comparable expectancy.
+    //
+    // ADX gating and higher-timeframe agreement are supported by ema_signal.py
+    // but left OFF: the ADX gate cost ~0.026R and HTF agreement took the filter
+    // from +0.082R to -0.015R.
+    const ema = rule.ema_line || {};
+    if (ema.ok) {
+      checks.push(check('Trend alignment', rule.ema_agrees === true,
+        `price ${ema.side === 'BUY' ? 'above' : 'below'} EMA${ema.ema_len}, line ${ema.slope_dir}`));
     } else {
-      checks.push(check('Trend alignment', false, 'moving averages unavailable'));
+      // Fail closed. Too few closed bars to build the EMA is not evidence for
+      // the trade, and passing on missing data is how a filter stops filtering.
+      checks.push(check('Trend alignment', false, ema.reason || 'EMA unavailable'));
     }
 
     // RSI not fighting the trade
