@@ -208,6 +208,77 @@ function checkSignal(sig, candles, source, resolvedSymbol) {
       'This feed can be delayed ~15 min — fine for analysis, not for fast entries.'));
   }
 
+  // ---- 10. REPAINTING BAR ------------------------------------------------
+  // The bug fixed on 2 Aug 2026. Binance and Yahoo both hand back the candle
+  // that is still forming, and the engine used to analyse it — so SMA/RSI/MACD/
+  // ATR and every pattern shifted as the bar filled, and the same setup could
+  // read one verdict early in the bar and another later on no new information.
+  // marketData now drops it at the source; this asserts it stayed dropped.
+  if (Array.isArray(candles) && candles.length && Number.isFinite(tfMs)) {
+    const last = candles[candles.length - 1];
+    if (last.time + tfMs > now) {
+      const pct = Math.round(100 * (now - last.time) / tfMs);
+      issues.push(issue('critical', 'forming_bar',
+        'The last candle has NOT closed yet — indicators are computed from a partial bar and will change before it does. This signal repaints.',
+        `bar ${pct}% complete`));
+    }
+  }
+
+  // ---- 11. COUNTER-TREND TAKE (regression guard) ------------------------
+  // "the btc in down trend, why the hell its still showing buying?" — a green
+  // TAKE while price fought the trend. Trend alignment is mandatory for TAKE,
+  // so this is unreachable by construction; it is here to make sure it STAYS
+  // unreachable if the verdict logic is ever edited again.
+  const conf = sig.confirmation;
+  if (conf && Array.isArray(conf.checks)) {
+    const trend = conf.checks.find((c) => c.label === 'Trend alignment');
+    if (conf.verdict === 'take' && trend && !trend.pass) {
+      issues.push(issue('critical', 'counter_trend_take',
+        'TAKE was shown on a signal that FAILS trend alignment — the gate is broken.',
+        `${sig.signal} with ${trend.detail}`));
+    }
+
+    // ---- 12. CHECKLIST ARITHMETIC ---------------------------------------
+    // The score in the badge must equal the ticks in the list. A mismatch means
+    // the summary and the detail disagree, and the badge is what gets acted on.
+    const actual = conf.checks.filter((c) => c.pass).length;
+    if (Number.isFinite(conf.score) && conf.score !== actual) {
+      issues.push(issue('critical', 'score_mismatch',
+        'The confluence score does not match the checklist below it.',
+        `badge says ${conf.score}, checklist has ${actual} passing`));
+    }
+  }
+
+  // ---- 13. TREND CHECK ON A COIN FLIP -----------------------------------
+  // Trend alignment is a hard pass/fail on SMA20 vs SMA50, with no deadband.
+  // When the two are nearly equal the answer is noise, not a trend — observed
+  // live on ETH 1h with the averages 0.01 apart deciding the verdict. This does
+  // NOT change the verdict; it tells you the check was a coin flip so you can
+  // weigh it yourself.
+  if (ind.sma_20 != null && ind.sma_50 != null && Number.isFinite(ind.atr) && ind.atr > 0) {
+    const sep = Math.abs(ind.sma_20 - ind.sma_50);
+    if (sep < 0.10 * ind.atr) {
+      issues.push(issue('warning', 'trend_coin_flip',
+        'SMA20 and SMA50 are nearly identical — the trend check is reading noise, and its pass/fail here is close to arbitrary.',
+        `separation ${sep.toFixed(4)} vs ATR ${Number(ind.atr).toFixed(4)}`));
+    }
+  }
+
+  // ---- 14. EXIT PROFILE CONSISTENCY -------------------------------------
+  // TIYAA_EXITS silently reverts to v2 when it is not passed on start, which has
+  // bitten once. Verify the levels actually match the profile being advertised.
+  const EXPECTED = { legacy: { stop: 1.0, target: 2.0 }, v2: { stop: 2.5, target: 1.5 } };
+  const prof = EXPECTED[sig.exit_profile];
+  if (prof && Number.isFinite(ind.atr) && ind.atr > 0
+      && Number.isFinite(sig.entry_price) && Number.isFinite(sig.stop_loss)) {
+    const stopMult = Math.abs(sig.entry_price - sig.stop_loss) / ind.atr;
+    if (Math.abs(stopMult - prof.stop) > 0.15) {
+      issues.push(issue('warning', 'exit_profile_mismatch',
+        `Levels do not match the "${sig.exit_profile}" exit profile being shown.`,
+        `stop is ${stopMult.toFixed(2)}x ATR, expected ${prof.stop}x`));
+    }
+  }
+
   const critical = issues.filter((i) => i.severity === 'critical').length;
   const warnings = issues.filter((i) => i.severity === 'warning').length;
   return {

@@ -124,16 +124,24 @@
     </div>
     <div class="quick" id="quick"></div>
 
-    <!-- Settings panel: set both API keys + active provider (saved server-side, live) -->
-
     <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
       <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
       <div id="diagBody" class="muted" style="font-size:12px;">Running…</div>
     </div>
 
-    <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
-      <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
-      <div id="diagBody" class="muted" style="font-size:12px;">Running…</div>
+    <!-- Signal bug monitor: validates the watchlist signals are internally
+         sound. Finds BUGS, not profits — a clean row is not a good trade. -->
+    <div class="card" id="monitorBox" style="margin-bottom:14px;">
+      <h2>Signal bug monitor
+        <span class="muted" style="text-transform:none;font-size:11px;">— BTC · ETHUSD · XAUUSD · NIFTY</span>
+        <button id="monRefresh" style="float:right;font-size:11px;padding:2px 8px;">Re-check</button>
+      </h2>
+      <div id="monHead" class="muted" style="font-size:12px;margin-bottom:8px;">Checking…</div>
+      <div id="monBody"></div>
+      <div class="muted" style="font-size:10px;margin-top:8px;border-top:1px solid #2a2f3a;padding-top:6px;">
+        Verifies each signal is built from closed, current candles with valid geometry,
+        honest R:R and a matching checklist. It cannot tell you whether a trade will win.
+      </div>
     </div>
 
     <div class="err" id="err"></div>
@@ -491,12 +499,65 @@
       calc();
     }
 
+    // ---- Signal bug monitor -------------------------------------------------
+    // Runs the fixed watchlist and reports whether each signal is internally
+    // sound. A "market closed" row is deliberately NOT a bug — Nifty is shut
+    // most of the week, and flagging that as a defect would train you to ignore
+    // the panel exactly when it has something real to say.
+    const MON_STYLE = {
+      clean:          { icon: '✅', color: '#4ade80', text: 'clean' },
+      degraded:       { icon: '⚠️', color: '#eab308', text: 'degraded' },
+      bug:            { icon: '❌', color: '#f87171', text: 'BUG' },
+      error:          { icon: '❌', color: '#f87171', text: 'ERROR' },
+      'market-closed':{ icon: '🌙', color: '#9aa4b2', text: 'market closed' },
+    };
+
+    async function loadMonitor() {
+      const head = $('monHead'), body = $('monBody'), btn = $('monRefresh');
+      btn.disabled = true; head.textContent = 'Checking…'; body.innerHTML = '';
+      try {
+        const tf = $('tf').value;
+        const r = await (await fetch(`/api/v1/monitor?timeframe=${encodeURIComponent(tf)}`)).json();
+        const bad = r.overall === 'bugs-found';
+        head.innerHTML = `<span style="color:${bad ? '#f87171' : '#4ade80'};font-weight:600">`
+          + `${bad ? '❌ ' : '✅ '}${r.headline}</span>`
+          + `<span class="muted"> · ${r.timeframe} · ${new Date(r.checked_at).toLocaleTimeString()}</span>`;
+
+        body.innerHTML = '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
+          + '<th>instrument</th><th>status</th><th>signal</th><th>verdict</th>'
+          + '<th>entry</th><th>R:R</th><th>findings</th></tr></thead><tbody>'
+          + r.instruments.map((i) => {
+              const st = MON_STYLE[i.status] || { icon: '?', color: '#9aa4b2', text: i.status };
+              const notes = [
+                ...(i.bugs || []).map((b) =>
+                  `<div style="color:${b.severity === 'critical' ? '#f87171' : '#eab308'}">`
+                  + `${b.severity === 'critical' ? '❌' : '⚠️'} ${b.message}`
+                  + (b.detail ? ` <span class="muted">(${b.detail})</span>` : '') + '</div>'),
+                ...(i.market_notes || []).map((m) => `<div class="muted">🌙 ${m.message}</div>`),
+              ].join('') || '<span class="muted">—</span>';
+              const sigCls = i.signal === 'BUY' ? 'BUY' : i.signal === 'SELL' ? 'SELL' : '';
+              return `<tr><td><b>${i.label}</b><div class="muted" style="font-size:10px">${i.venue}</div></td>`
+                + `<td style="color:${st.color};white-space:nowrap">${st.icon} ${st.text}</td>`
+                + `<td class="${sigCls}">${i.signal ?? '–'}${i.confidence != null ? ` <span class="muted">${i.confidence}%</span>` : ''}</td>`
+                + `<td>${i.verdict ?? '–'}${i.score ? ` <span class="muted">${i.score}</span>` : ''}</td>`
+                + `<td>${i.entry != null ? fmt(i.entry) : '–'}</td>`
+                + `<td>${i.risk_reward ?? '–'}${i.exit_profile ? ` <span class="muted">${i.exit_profile}</span>` : ''}</td>`
+                + `<td style="font-size:11px">${notes}</td></tr>`;
+            }).join('')
+          + '</tbody></table></div>';
+      } catch (e) {
+        head.innerHTML = `<span style="color:#f87171">Monitor failed: ${e.message}</span>`;
+      } finally { btn.disabled = false; }
+    }
+
+    $('monRefresh').onclick = loadMonitor;
     $('diag').onclick = runDiagnostics;
     $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && load());
-    $('tf').onchange = load;
+    $('tf').onchange = () => { load(); loadMonitor(); };
     $('auto').onchange = scheduleRefresh;
 
     load();
+    loadMonitor();
     scheduleRefresh();
   </script>
 </body>
