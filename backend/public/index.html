@@ -21,11 +21,6 @@
     #diag { background: #166534; border-color: #166534; }
     #diag:hover { background: #14532d; }
     .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
-    .dg .n { min-width:150px; color:#c3cad5; }
-    .dg .d { color:#8b95a5; font-size:11px; }
-    #diag { background: #166534; border-color: #166534; }
-    #diag:hover { background: #14532d; }
-    .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
     .dg:first-child { border-top:none; }
     .dg .n { min-width:150px; color:#c3cad5; }
     .dg .d { color:#8b95a5; font-size:11px; }
@@ -533,7 +528,11 @@
                   `<div style="color:${b.severity === 'critical' ? '#f87171' : '#eab308'}">`
                   + `${b.severity === 'critical' ? '❌' : '⚠️'} ${b.message}`
                   + (b.detail ? ` <span class="muted">(${b.detail})</span>` : '') + '</div>'),
-                ...(i.market_notes || []).map((m) => `<div class="muted">🌙 ${m.message}</div>`),
+                // Conditions carry their own icon: a shut market and a ranging
+                // one are different facts, and 🌙 on both reads as "closed".
+                ...(i.market_notes || []).map((m) =>
+                  `<div class="muted">${m.code === 'trend_coin_flip' ? '⚖️' : '🌙'} ${m.message}`
+                  + (m.detail ? ` <span style="opacity:.7">(${m.detail})</span>` : '') + '</div>'),
               ].join('') || '<span class="muted">—</span>';
               const sigCls = i.signal === 'BUY' ? 'BUY' : i.signal === 'SELL' ? 'SELL' : '';
               return `<tr><td><b>${i.label}</b><div class="muted" style="font-size:10px">${i.venue}</div></td>`

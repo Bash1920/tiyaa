@@ -36,15 +36,25 @@ const base = {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let failures = 0;
 
-// expect = the code that MUST appear, or null meaning "report nothing".
+// expect = the code that MUST appear, or null meaning "report no DEFECT".
+//
+// Two different questions, so two different filters. A planted defect must be
+// REPORTED at any severity — trend_coin_flip is deliberately info-severity (a
+// ranging market is not a malfunction) and must still be caught. The control,
+// though, only has to be free of defects; info-level context is expected on a
+// clean signal and must not fail it.
+const DEFECT = (i) => i.severity !== 'info';
+
 function t(name, mutate, expect, candles) {
   const sig = clone(base);
   mutate(sig);
   const res = checkSignal(sig, candles || closedCandles, 'binance', 'BTCUSDT');
-  const codes = res.issues.filter((i) => i.severity !== 'info').map((i) => i.code);
-  const ok = expect === null ? codes.length === 0 : codes.includes(expect);
+  const all = res.issues.map((i) => i.code);
+  const defects = res.issues.filter(DEFECT).map((i) => i.code);
+  const ok = expect === null ? defects.length === 0 : all.includes(expect);
   if (!ok) failures++;
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(36)} -> [${codes.join(', ')}]`);
+  const shown = expect === null ? defects : all;
+  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(36)} -> [${shown.join(', ')}]`);
 }
 
 console.log('\n  control — a sound signal must produce NO findings');
@@ -70,6 +80,16 @@ t('RSI outside 0-100', (s) => { s.indicators.rsi = 140; }, 'rsi_range');
 t('entry vs feed = wrong instrument', (s) => {
   s.entry_price = 28; s.target_price = 29; s.stop_loss = 27; s.risk_reward_ratio = 1;
 }, 'price_outlier');
+
+console.log('\n  false positives — these must NOT be reported as defects');
+// A HOLD carries reference levels that do not follow the ATR multiples. Checking
+// them flagged every HOLD as defective until this was fixed.
+t('HOLD with non-ATR reference levels', (s) => {
+  s.signal = 'HOLD';
+  s.confidence = 50;
+  s.entry_price = 100; s.target_price = 118.67; s.stop_loss = 81.33;
+  s.confirmation = { verdict: 'no-setup', score: 0, max: 1, checks: [{ label: 'Directional signal', pass: false }] };
+}, null);
 
 console.log(failures ? `\n  ${failures} FAILED\n` : '\n  all passed\n');
 process.exit(failures ? 1 : 0);

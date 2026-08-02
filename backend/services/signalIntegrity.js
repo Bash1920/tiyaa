@@ -250,16 +250,31 @@ function checkSignal(sig, candles, source, resolvedSymbol) {
   }
 
   // ---- 13. TREND CHECK ON A COIN FLIP -----------------------------------
-  // Trend alignment is a hard pass/fail on SMA20 vs SMA50, with no deadband.
-  // When the two are nearly equal the answer is noise, not a trend — observed
-  // live on ETH 1h with the averages 0.01 apart deciding the verdict. This does
-  // NOT change the verdict; it tells you the check was a coin flip so you can
-  // weigh it yourself.
+  // Trend alignment is a hard pass/fail on SMA20 vs SMA50 with no deadband, so
+  // when the two are nearly equal its answer is noise. Seen live on ETH 1h with
+  // the averages 0.01 apart deciding the verdict.
+  //
+  // Severity is INFO, not warning, and that is a measured decision rather than a
+  // cosmetic one. A converged pair of moving averages is a fact about the market
+  // — the instrument is ranging — not a malfunction in this app, and every
+  // attempt to "fix" it made the gate worse (2528 signals, 1h, walk-forward
+  // 60/40):
+  //     make the check FAIL inside 0.10xATR   dropped signals ran +0.000R
+  //     make the check FAIL inside 0.25xATR   dropped signals ran +0.096R
+  //   both DELETE PROFITABLE SIGNALS — the losers are not concentrated here.
+  //     fall back to price-vs-SMA50, 0.25xATR  added +0.938R in-sample,
+  //                                            then -0.030R out-of-sample
+  //     fall back to price-vs-SMA50, 0.50xATR  +0.542R IS -> -0.140R OS
+  //   the benefit is entirely in-sample; it does not survive the split.
+  //
+  // So the honest report is "this check is close to a coin flip on this bar,
+  // weigh it yourself", NOT "the app is degraded" and NOT a silent override of
+  // a verdict that measurement says is already the best available.
   if (ind.sma_20 != null && ind.sma_50 != null && Number.isFinite(ind.atr) && ind.atr > 0) {
     const sep = Math.abs(ind.sma_20 - ind.sma_50);
     if (sep < 0.10 * ind.atr) {
-      issues.push(issue('warning', 'trend_coin_flip',
-        'SMA20 and SMA50 are nearly identical — the trend check is reading noise, and its pass/fail here is close to arbitrary.',
+      issues.push(issue('info', 'trend_coin_flip',
+        'SMA20 and SMA50 have converged — this instrument is ranging, so the trend check is close to a coin flip on this bar. Weigh it accordingly.',
         `separation ${sep.toFixed(4)} vs ATR ${Number(ind.atr).toFixed(4)}`));
     }
   }
@@ -267,8 +282,12 @@ function checkSignal(sig, candles, source, resolvedSymbol) {
   // ---- 14. EXIT PROFILE CONSISTENCY -------------------------------------
   // TIYAA_EXITS silently reverts to v2 when it is not passed on start, which has
   // bitten once. Verify the levels actually match the profile being advertised.
+  // DIRECTIONAL ONLY. A HOLD still carries entry/target/stop for reference, but
+  // they are not a trade and do not follow the ATR multiples — checking them
+  // flags every HOLD as defective, which is a false positive in the one place
+  // the monitor most needs to be trusted.
   const EXPECTED = { legacy: { stop: 1.0, target: 2.0 }, v2: { stop: 2.5, target: 1.5 } };
-  const prof = EXPECTED[sig.exit_profile];
+  const prof = (sig.signal === 'BUY' || sig.signal === 'SELL') ? EXPECTED[sig.exit_profile] : null;
   if (prof && Number.isFinite(ind.atr) && ind.atr > 0
       && Number.isFinite(sig.entry_price) && Number.isFinite(sig.stop_loss)) {
     const stopMult = Math.abs(sig.entry_price - sig.stop_loss) / ind.atr;

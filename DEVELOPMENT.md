@@ -151,6 +151,7 @@ exits — most of v2's edge is exit geometry, not signal quality.
 
 | Idea | Result |
 |---|---|
+| SMA deadband on the trend check | The trend check is a hard SMA20-vs-SMA50 compare with no minimum separation, so when the averages converge it reads noise (seen live on ETH 1h, 0.01 apart deciding the verdict). Tested on 2528 signals, 1h, walk-forward 60/40, PAIRED on the signals where the gates disagree. Making the check FAIL inside the band deletes profitable signals: dropped signals ran +0.000R at 0.10xATR and +0.096R at 0.25xATR. Falling back to price-vs-SMA50 looked best on the population (+0.158R vs +0.113R) but the benefit is entirely in-sample: added signals ran +0.938R IS then -0.030R OS at 0.25xATR, and +0.542R IS then -0.140R OS at 0.50xATR. Fourth candidate killed by the split. The converged-SMA condition is now REPORTED as market context (info severity), not corrected. |
 | Market-state vote weighting | BTC −0.024R → −0.140R. Weights neutralised, then removed. |
 | Higher-timeframe vote weighting | Worse on BTC, ETH, gold. Removed. |
 | Chart patterns (double top, H&S…) | ETH +0.084R → −0.008R. File deleted. |

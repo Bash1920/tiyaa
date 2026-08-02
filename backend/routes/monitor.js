@@ -26,18 +26,25 @@ const WATCHLIST = [
   { symbol: 'NIFTY',  label: 'NIFTY',  venue: 'Yahoo ^NSEI (NSE hours)' },
 ];
 
-// Checks whose failure means "the market is shut", not "the app is broken".
-// Nifty trips these every evening and all weekend; calling that a bug would
-// make the monitor cry wolf on 5 of every 7 days.
+// Findings that describe the MARKET, not a defect in this app.
+//
+// Nifty trips the stale-data checks every evening and all weekend, and a ranging
+// instrument converges its moving averages — neither is a malfunction. Painting
+// those red would have the monitor crying wolf on most days, which is how a
+// panel earns the habit of being ignored on the one day it matters.
+//
+// They are still reported, just as conditions rather than bugs.
 const MARKET_CLOSED_CODES = new Set(['data_stale', 'data_stale_session', 'data_lagging']);
+const CONDITION_CODES = new Set([...MARKET_CLOSED_CODES, 'trend_coin_flip']);
 
 function summarise(sig) {
   const integ = sig.integrity || {};
   const issues = integ.issues || [];
 
   const closedMarket = issues.filter((i) => MARKET_CLOSED_CODES.has(i.code));
+  const conditions = issues.filter((i) => CONDITION_CODES.has(i.code));
   const realBugs = issues.filter(
-    (i) => i.severity !== 'info' && !MARKET_CLOSED_CODES.has(i.code)
+    (i) => i.severity !== 'info' && !CONDITION_CODES.has(i.code)
   );
   const critical = realBugs.filter((i) => i.severity === 'critical');
 
@@ -62,7 +69,7 @@ function summarise(sig) {
     timeframe: sig.timeframe,
     freshness: sig.freshness,
     bugs: realBugs.map((i) => ({ severity: i.severity, code: i.code, message: i.message, detail: i.detail })),
-    market_notes: closedMarket.map((i) => ({ code: i.code, message: i.message, detail: i.detail })),
+    market_notes: conditions.map((i) => ({ code: i.code, message: i.message, detail: i.detail })),
   };
 }
 
