@@ -20,20 +20,6 @@
 <body>
   <h1>Tiyaa.ai — Settings</h1>
 
-  <label>AI vision provider (📷 screenshot mode)
-    <select id="visionProvider">
-      <option value="auto">Auto (use whichever key is configured)</option>
-      <option value="gemini">Google Gemini — free</option>
-      <option value="groq">Groq — free</option>
-      <option value="claude">Claude — paid, best quality</option>
-    </select>
-  </label>
-  <div class="hint">
-    The API key for the chosen provider must be set in <code>backend/.env</code>.
-    Free keys: <a href="https://aistudio.google.com/apikey" target="_blank">Gemini</a> ·
-    <a href="https://console.groq.com" target="_blank">Groq</a>.
-  </div>
-
   <hr>
 
   <label>Backend URL
@@ -41,11 +27,7 @@
   </label>
   <label>Overlay refresh interval (seconds)
     <input id="refreshSec" type="number" min="10" max="600">
-  </label>
-  <label>Minimum confidence to highlight (%)
-    <input id="minConfidence" type="number" min="0" max="100">
-  </label>
-  <button id="save">Save</button><span id="saved"></span>
+  </label>  <button id="save">Save</button><span id="saved"></span>
   <script src="options.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@
     timeframe: '1h',
     refreshTimer: null,
     collapsed: false,
-    settings: { refreshSec: 30, minConfidence: 60 },
+    settings: { refreshSec: 30 },
   };
 
   // Chrome idles out the MV3 service worker after ~30s, and this panel refreshes

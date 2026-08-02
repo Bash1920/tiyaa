@@ -1,7 +1,7 @@
 // Service worker: proxies API calls to the local backend so content scripts
 // on https pages avoid mixed-content/CORS issues, and holds the WebSocket.
 
-const DEFAULTS = { backendUrl: 'http://localhost:3000', refreshSec: 30, minConfidence: 60, visionProvider: 'auto' };
+const DEFAULTS = { backendUrl: 'http://localhost:3000', refreshSec: 30 };
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(DEFAULTS);

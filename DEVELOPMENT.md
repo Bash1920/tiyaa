@@ -51,23 +51,40 @@ configuration undoes itself unnoticed.
 
 ---
 
-## 3. The checklist (8 items, all required for TAKE)
+## 3. The checklist (7 items — LIVE default, `TIYAA_VERDICT=original`)
 
 1. Directional signal — BUY or SELL, not HOLD
-2. Confidence ≥ 60%
-3. **Trend alignment** — price on the correct side of EMA21 **and** the line sloping that way
+2. Confidence >= 60%
+3. **Trend alignment** — SMA20 vs SMA50 on the side of the trade. **MANDATORY**
 4. RSI not contrarian — BUY with RSI < 60, SELL with RSI > 40
 5. MACD confirms
 6. Confirming pattern — at least one aligned candlestick pattern
-7. **Structure agrees** — SMC structure matches the direction
-8. Timing is fresh
+7. Timing is fresh
 
-TAKE requires **all eight**. Allowing one failure diluted the gate from +0.356R
-to +0.014R, because the failing check was Trend alignment 40% of the time — a
-green badge on a BUY while price sat under both moving averages.
+**TAKE = 6 of 7 AND trend alignment passes.** One check may fail, but not the one
+that decides whether you are trading with the market or against it.
 
-Missing data **fails** a check. Treating "unknown" as agreement turns a veto
-into a rubber stamp.
+Measured on 1h, BTC/ETH/XAU/SOL:
+
+| Gate | n | Win | Expectancy | CI95 |
+|---|---|---|---|---|
+| TAKE 6/7 as-is | 961 | 36% | +0.048R | [-0.029, +0.124] |
+| ...of those, counter-trend | 369 | 30% | -0.062R | — |
+| **TAKE 6/7 + trend required (LIVE)** | **592** | **39%** | **+0.117R** | **[+0.015, +0.218]** |
+| TAKE 7/7 (everything) | 76 | 39% | +0.118R | [-0.168, +0.405] |
+
+Held out-of-sample: +0.107R -> +0.236R. It also beats the 7/7 gate, which buys the
+same expectancy for an eighth of the signals.
+
+Missing data **fails** a check. Treating "unknown" as agreement turns a veto into
+a rubber stamp.
+
+### The 8-item strict gate is OPT-IN, not live
+
+`TIYAA_VERDICT=strict` swaps trend to EMA21+slope, adds an SMC structure veto, and
+requires all 8. It measured better (+0.303R) but on 89 samples swinging -0.039R to
++0.763R across halves, and it fired on 2.9% of signals — the green light stopped
+appearing. Rolled back 1 Aug 2026. See section 5b.
 
 ---
 
@@ -178,13 +195,22 @@ forgotten, and a second such footgun would be worse than the problem it solves.
 
 ## 6. Accepted and shipped
 
+**Live in the default configuration:**
+
 | Change | Why |
 |---|---|
 | Trend alignment mandatory for TAKE | At a bare 6/7 the failing check was the trend one 38% of the time — a green BUY under both moving averages. Requiring it: +0.048R -> +0.117R [+0.015, +0.218], holding out-of-sample +0.107R -> +0.236R. Beats the 7/7 gate (+0.118R) with 8x the signals |
-|---|---|
-| Strict TAKE (8/8) | +0.014R → +0.356R when one failure is disallowed |
-| SMC structure as a veto | Signals against structure: −0.151R [−0.202, −0.099], excludes zero. Held out-of-sample: +0.052R IS → +0.056R OOS |
-| EMA21+slope replacing SMA20/50 | SMA fails out-of-sample (+0.116R → −0.025R); EMA holds (+0.080R → +0.149R). Also doubles qualifying signals |
+
+**Built, measured, and OPT-IN only (`TIYAA_VERDICT=strict`) — these are NOT live:**
+
+| Change | Measured | Why it is not the default |
+|---|---|---|
+| Strict TAKE (8/8) | +0.014R -> +0.356R when one failure is disallowed | Fires on 2.9% of signals. The green light stopped appearing; evidence was 89 samples swinging -0.039R to +0.763R across halves |
+| SMC structure as a veto | Signals against structure: -0.151R [-0.202, -0.099], excludes zero. Held OOS: +0.052R -> +0.056R | Only reachable inside the strict gate |
+| EMA21+slope replacing SMA20/50 | SMA fails OOS (+0.116R -> -0.025R); EMA holds (+0.080R -> +0.149R) | Rolled back with the strict gate on 1 Aug 2026 |
+
+The engine (`ml/analyze_chart.py`) still computes SMC and the EMA line on every
+run and reports them. Neither votes on the signal in either mode.
 
 ---
 
