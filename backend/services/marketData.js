@@ -12,6 +12,11 @@ const RANGE_FOR_INTERVAL = {
 // Our timeframe -> Binance interval
 const BINANCE_INTERVAL = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '1d': '1d' };
 
+// Bar length in ms — used to tell a closed candle from the one still forming.
+const TF_MS = {
+  '1m': 60e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '1d': 86400e3,
+};
+
 const cache = new Map(); // key -> {at, candles}
 const CACHE_TTL_MS = 15_000;
 
@@ -112,7 +117,23 @@ async function fetchFromBinance(symbol, timeframe, limit) {
   const rows = await res.json();
   if (!Array.isArray(rows) || !rows.length) throw new Error(`no Binance candles for ${bSym}`);
   // kline: [openTime, open, high, low, close, volume, closeTime, ...]
-  return rows.map((r) => ({
+  //
+  // DROP THE IN-PROGRESS BAR. Binance returns the current, still-forming candle
+  // as the last element. Feeding it to the engine makes every indicator
+  // repaint: SMA/RSI/MACD/ATR and the candlestick patterns all shift as the bar
+  // fills, so the same setup can read one verdict early in the bar and another
+  // later with no new information. Observed live on ETH 1h with SMA20 and SMA50
+  // 0.02 apart — the partial bar alone decided which way the trend check read.
+  //
+  // It also makes live behaviour match the evidence. Every backtest replayed
+  // CLOSED candles, so the measured expectancy describes this version, not the
+  // repainting one that was actually shipped.
+  const now = Date.now();
+  const closed = rows.filter((r) => r[6] <= now);
+  // Never return empty: if the venue only handed back a forming bar, a stale
+  // candle beats no signal at all, and the caller's own freshness check covers it.
+  const usable = closed.length ? closed : rows;
+  return usable.map((r) => ({
     time: r[0],
     open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5],
   }));
@@ -145,10 +166,20 @@ async function fetchFromYahoo(symbol, timeframe, limit) {
     });
   }
   if (!candles.length) throw new Error(`no candles for ${symbol} (${interval})`);
+
+  // Same in-progress-bar problem as Binance, one step harder: Yahoo timestamps
+  // are bar OPEN times with no close time, so derive it from the interval.
+  // Yahoo's last bucket is the live one whenever the market is open.
+  const barMs = TF_MS[timeframe];
+  if (barMs) {
+    const nowMs = Date.now();
+    const done = candles.filter((c) => c.time + barMs <= nowMs);
+    if (done.length) return done;
+  }
   return candles;
 }
 
-async function fetchCandles(symbol, timeframe = '5m', limit = 200) {
+async function fetchCandles(symbol, timeframe = '1h', limit = 200) {
   const resolved = resolveSymbol(symbol);
   const crypto = isCrypto(resolved);
   const source = crypto ? 'binance' : 'yahoo';

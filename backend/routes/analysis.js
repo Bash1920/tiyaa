@@ -11,7 +11,7 @@ router.post('/analyze-chart', async (req, res) => {
     const { symbol, lookbackPeriods = 200, data } = req.body || {};
     // Treat an absent OR empty timeframe as the default; only a non-empty,
     // unrecognised value is an error.
-    const timeframe = (req.body?.timeframe || '5m');
+    const timeframe = (req.body?.timeframe || '1h');
     if (!symbol) return res.status(400).json({ error: 'symbol is required' });
     // Reject unknown timeframes: silently falling back would label the signal
     // with a timeframe that doesn't match the data, and compute the validity

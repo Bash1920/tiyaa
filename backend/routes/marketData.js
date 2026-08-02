@@ -3,12 +3,12 @@ const router = express.Router();
 const marketData = require('../services/marketData');
 const timing = require('../services/signalTiming');
 
-// GET /api/v1/market-data/:symbol?timeframe=5m&limit=200
+// GET /api/v1/market-data/:symbol?timeframe=1h&limit=200
 router.get('/:symbol', async (req, res) => {
   try {
     const { symbol } = req.params;
     const { limit = 200 } = req.query;
-    const timeframe = (req.query.timeframe || '5m');
+    const timeframe = (req.query.timeframe || '1h');
     if (!timing.isValidTimeframe(timeframe)) {
       return res.status(400).json({
         error: `unsupported timeframe: ${timeframe}`,

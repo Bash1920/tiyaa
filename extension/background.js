@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             method: 'POST',
             body: JSON.stringify({
               symbol: msg.symbol,
-              timeframe: msg.timeframe || '5m',
+              timeframe: msg.timeframe || '1h',
             }),
           });
           sendResponse({ ok: true, data: body.data });

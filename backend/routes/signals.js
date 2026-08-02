@@ -4,7 +4,7 @@ const db = require('../services/db');
 const marketData = require('../services/marketData');
 const timing = require('../services/signalTiming');
 
-// GET /api/v1/signals/:symbol?timeframe=5m&limit=20
+// GET /api/v1/signals/:symbol?timeframe=1h&limit=20
 // Resolves any pending signals against fresh candles (Won/Lost/Expired) and
 // returns each with timing/freshness fields.
 router.get('/:symbol', async (req, res) => {

@@ -305,7 +305,7 @@ def main():
     try:
         payload = json.load(sys.stdin)
         symbol = payload.get("symbol", "UNKNOWN")
-        timeframe = payload.get("timeframe", "5m")
+        timeframe = payload.get("timeframe", "1h")
         data = payload.get("data", [])
 
         df = build_dataframe(data)
