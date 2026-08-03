@@ -279,6 +279,34 @@ function checkSignal(sig, candles, source, resolvedSymbol) {
     }
   }
 
+  // ---- 15. CONTRADICTORY CANDLESTICK PATTERNS ---------------------------
+  // The checklist item only tests that SOME pattern printed, not that it backs
+  // the trade — and 22% of directional signals carry a bullish and a bearish
+  // pattern simultaneously. XAUUSD produced Shooting Star (bearish) alongside
+  // Hammer and Bullish Engulfing on a BUY.
+  //
+  // INFO, not a defect, and not a veto. Requiring agreement was measured and it
+  // deletes profitable signals (+0.096R on the dropped set over 3116 signals),
+  // so the gate is left alone. But a tick beside five mutually contradictory
+  // patterns reads as confirmation when it is the opposite, so it gets said.
+  const BULL_PATTERNS = new Set(['Bullish Engulfing', 'Hammer', 'Morning Star']);
+  const BEAR_PATTERNS = new Set(['Bearish Engulfing', 'Shooting Star', 'Evening Star']);
+  const pats = sig.patterns_detected || [];
+  if (pats.length) {
+    const bull = pats.filter((p) => BULL_PATTERNS.has(p));
+    const bear = pats.filter((p) => BEAR_PATTERNS.has(p));
+    if (bull.length && bear.length) {
+      issues.push(issue('info', 'contradictory_patterns',
+        'The candlestick patterns on this bar point BOTH ways, so the pattern tick is not evidence for the direction.',
+        `bullish: ${bull.join(', ')} | bearish: ${bear.join(', ')}`));
+    } else if ((sig.signal === 'BUY' && bear.length && !bull.length)
+            || (sig.signal === 'SELL' && bull.length && !bear.length)) {
+      issues.push(issue('info', 'pattern_opposes_signal',
+        `Every directional pattern on this bar points AGAINST the ${sig.signal}.`,
+        (sig.signal === 'BUY' ? bear : bull).join(', ')));
+    }
+  }
+
   // ---- 14. EXIT PROFILE CONSISTENCY -------------------------------------
   // TIYAA_EXITS silently reverts to v2 when it is not passed on start, which has
   // bitten once. Verify the levels actually match the profile being advertised.

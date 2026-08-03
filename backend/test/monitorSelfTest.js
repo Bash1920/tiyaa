@@ -25,7 +25,7 @@ const base = {
       { label: 'Trend alignment', pass: true, detail: 'uptrend' },
       { label: 'MACD confirms', pass: true },
       { label: 'RSI not contrarian', pass: true },
-      { label: 'Confirming pattern', pass: true },
+      { label: 'Pattern present', pass: true },
       { label: 'Timing is fresh', pass: true },
       { label: 'Directional signal', pass: false },
       { label: 'Confidence >= 60%', pass: false },
@@ -80,6 +80,14 @@ t('RSI outside 0-100', (s) => { s.indicators.rsi = 140; }, 'rsi_range');
 t('entry vs feed = wrong instrument', (s) => {
   s.entry_price = 28; s.target_price = 29; s.stop_loss = 27; s.risk_reward_ratio = 1;
 }, 'price_outlier');
+
+t('contradictory patterns on one bar', (s) => {
+  s.patterns_detected = ['Hammer', 'Shooting Star'];
+}, 'contradictory_patterns');
+t('every pattern opposes the signal', (s) => {
+  s.signal = 'BUY';
+  s.patterns_detected = ['Shooting Star', 'Evening Star'];
+}, 'pattern_opposes_signal');
 
 console.log('\n  false positives — these must NOT be reported as defects');
 // A HOLD carries reference levels that do not follow the ATR multiples. Checking

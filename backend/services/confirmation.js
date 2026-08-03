@@ -94,9 +94,28 @@ function buildConfirmation(rule) {
       checks.push(check('MACD confirms', false, 'MACD unavailable'));
     }
 
-    // Confirming candlestick pattern
+    // Candlestick pattern PRESENT — deliberately not "confirming".
+    //
+    // This tests only that the bar printed a recognised pattern; it does NOT
+    // check the pattern agrees with the trade. A BUY passes on a Shooting Star.
+    // Seen live on XAUUSD carrying ['Doji','Doji','Shooting Star','Hammer',
+    // 'Bullish Engulfing'] — mutually contradictory — and ticking this check on
+    // a BUY. 22% of all directional signals carry both a bullish and a bearish
+    // pattern at once.
+    //
+    // Requiring agreement was measured and REJECTED (3116 signals, 1h,
+    // walk-forward 60/40, paired on the disagreements):
+    //     require an agreeing pattern   dropped signals ran +0.096R
+    //     require agreeing > opposing   dropped signals ran +0.007R
+    // Both DELETE PROFITABLE SIGNALS, and the dropped set swings from -0.116R
+    // in-sample to +0.400R out-of-sample — no stable effect to exploit.
+    //
+    // So the gate is unchanged and the LABEL is corrected instead. Calling this
+    // "Confirming pattern" told you the pattern backed the trade, which is the
+    // one thing it never established.
     const pats = rule.patterns_detected || [];
-    checks.push(check('Confirming pattern', pats.length > 0, pats.length ? pats.join(', ') : 'none detected'));
+    checks.push(check('Pattern present', pats.length > 0,
+      pats.length ? pats.join(', ') : 'none detected'));
 
     // Structure is a strict-mode veto only; the original gate had no such check.
     if (VERDICT_MODE === 'strict') {
