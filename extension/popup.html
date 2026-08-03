@@ -137,6 +137,14 @@
       </optgroup>
     </select>
     <div class="err hidden" id="err"></div>
+    <!-- Trend setup: every read the engine computes, not just the MA cross the
+         checklist uses. Placed ABOVE the checklist so the setup is read first. -->
+    <div class="card hidden" id="trend">
+      <h3>Trend setup</h3>
+      <div id="tReads"></div>
+      <div id="tFoot" class="reason" style="color:#6b7280;font-size:10px;"></div>
+    </div>
+
     <div class="card hidden" id="confirm">
       <div class="card-hd"><span class="tag">✅</span> Trade confirmation — you decide</div>
       <div class="cverdict"><span class="vbadge" id="cBadge"></span><span id="cScore" class="cscore"></span></div>

@@ -61,6 +61,7 @@ async function analyze() {
     $('reason').textContent = sig.reason || '';
     renderTiming(sig);
     renderIntegrity(sig.integrity);
+    renderTrend(sig.trend_panel);
     renderConfirmation(sig.confirmation);
     await chrome.storage.local.set({ lastSymbol: symbol, lastTf: $('tf').value });
     loadHistory(symbol);
@@ -92,20 +93,50 @@ async function loadHistory(symbol) {
   } catch { /* history is optional */ }
 }
 
-function renderRules(sig) {
-  $('result').classList.remove('hidden');
-  $('side').textContent = sig.signal;
-  $('side').className = `side ${sig.signal}`;
-  $('conf').textContent = `${sig.confidence}% · ${sig.symbol} ${sig.timeframe}`;
-  $('entry').textContent = fmt(sig.entry_price);
-  $('target').textContent = fmt(sig.target_price);
-  $('stop').textContent = fmt(sig.stop_loss);
-  $('rr').textContent = sig.risk_reward_ratio != null
-    ? `${sig.risk_reward_ratio} · ${sig.exit_profile || '?'}` : '–';
-  $('rsi').textContent = sig.indicators?.rsi ?? '–';
-  $('reason').textContent = sig.reason || '';
-  renderTiming(sig);
-  renderIntegrity(sig.integrity);
+// Trend setup. Shows every read the engine computed — the checklist uses only
+// the MA cross, which is what made a BUY look like it was fighting the chart.
+//
+// The agree-count is printed WITHOUT a confidence framing on purpose: measured
+// across 3047 signals it has no relationship to the outcome (r = -0.0009), so a
+// prominent "4 of 5" would manufacture certainty the data does not support.
+// Reads marked `inv` measured INVERTED on that sample — agreeing with them did
+// worse — so a green "agrees" beside those is not a good sign.
+function renderTrend(t) {
+  const box = document.getElementById('trend');
+  if (!t || !Array.isArray(t.reads) || !t.reads.length) {
+    if (box) box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  const AR = { up: '\u25B2', down: '\u25BC', unknown: '\u2013' };
+  const CO = { up: '#22c55e', down: '#ef4444', unknown: '#6b7280' };
+  $('tReads').innerHTML = t.reads.map((r) => {
+    const vs = r.agrees === true ? '<span style="color:#22c55e">agrees</span>'
+             : r.agrees === false ? '<span style="color:#ef4444">against</span>'
+             : '<span style="color:#6b7280">\u2013</span>';
+    return '<div class="row" style="align-items:baseline">'
+      + `<span style="color:${CO[r.direction]};font-weight:700;min-width:52px">`
+      + `${AR[r.direction]} ${r.direction === 'unknown' ? '' : r.direction}</span>`
+      + `<span style="flex:1;font-size:11px">${r.label.replace(/ \(.*\)/, '')}`
+      + `${r.inverted ? ' <span style="color:#fbbf24;font-size:9px">inv</span>' : ''}`
+      + `<div style="color:#6b7280;font-size:9px">${r.detail}</div></span>`
+      + `<span style="font-size:10px">${vs}</span></div>`;
+  }).join('');
+  const c = t.consensus || {};
+  // Join only the parts that exist — a HOLD has no agree-count, and
+  // unconditionally appending the separator left a dangling "·".
+  const bits = [];
+  if (t.regime && t.regime.state) {
+    bits.push(`regime: ${t.regime.state}`
+      + (t.regime.adx != null ? ` (ADX ${t.regime.adx})` : ''));
+  }
+  if (c.of) {
+    bits.push(`${c.agree}/${c.of} agree — <span style="color:#fbbf24">not a confidence score</span>`);
+  }
+  $('tFoot').innerHTML = bits.join(' \u00b7 ')
+    + (t.disagreement
+        ? '<div style="margin-top:3px">The reads disagree. This engine is mean-reverting, so it often trades against the slower reads.</div>'
+        : '');
 }
 
 function renderIntegrity(ig) {
