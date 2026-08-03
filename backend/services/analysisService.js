@@ -39,6 +39,7 @@ const timing = require('./signalTiming');
 const { buildConfirmation } = require('./confirmation');
 const { buildRiskProfile } = require('./riskProfile');
 const signalIntegrity = require('./signalIntegrity');
+const { buildTrendPanel } = require('./trendPanel');
 
 // Attach validity window + freshness + confirmation checklist to a
 // just-generated signal so the UI can show timing and the confluence score.
@@ -78,6 +79,9 @@ async function analyzeSymbol(symbol, timeframe = '5m', lookback = 200) {
   const resolved = marketData.resolveSymbol(symbol);
   const source = marketData.isCrypto(resolved) ? 'binance' : 'yahoo';
   result.integrity = signalIntegrity.checkSignal(result, candles, source, resolved);
+  // Every trend read the engine computed, gathered for display. Observation
+  // only — buildTrendPanel never touches the signal or the verdict.
+  result.trend_panel = buildTrendPanel(result, candles);
   if (!result.integrity.ok) {
     console.error(`INTEGRITY [${symbol} ${timeframe}]`,
       result.integrity.issues.filter((i) => i.severity === 'critical').map((i) => i.code).join(','));
@@ -91,6 +95,7 @@ async function analyzeRawData(symbol, timeframe, data) {
   withTiming(result); // must precede the store — it attaches the verdict
   try { db.storeSignal(result); } catch (e) { console.error('signal store failed:', e.message); }
   result.integrity = signalIntegrity.checkSignal(result, data, 'caller');
+  result.trend_panel = buildTrendPanel(result, data);
   return result;
 }
 

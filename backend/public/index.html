@@ -150,6 +150,13 @@
     </div>
 
     <!-- Trade confirmation checklist (decision support, not advice) -->
+    <!-- Trend setup: every trend read the engine computes, shown together.
+         The checklist uses only the MA cross; the rest were invisible. -->
+    <div class="card" id="trendBox" style="margin-bottom:14px;">
+      <h2>Trend setup <span class="muted" style="text-transform:none;font-size:11px;">— what every read says, before you act</span></h2>
+      <div id="trendBody" class="muted" style="font-size:12px;">Load a chart to read the trend.</div>
+    </div>
+
     <div class="card" id="confirmBox" style="margin-bottom:14px;">
       <h2>Trade confirmation checklist <span class="muted" style="text-transform:none;font-size:11px;">— you decide, not the app</span></h2>
       <div id="confirmBody" class="muted" style="font-size:12px;">Load a chart to run the checklist.</div>
@@ -296,6 +303,7 @@
         }
         renderTiming(s);
         renderIntegrity(s.integrity);
+        renderTrend(s.trend_panel);
         renderConfirmation(s.confirmation);
         loadOutcomes(symbol, tf);
       } catch (e) { $('rReason').textContent = 'rules error: ' + e.message; }
@@ -307,6 +315,47 @@
       skip: { cls: 'v-weak', txt: '⚪ SKIP', bar: '#6b7280', sub: 'weak — the kind of setup that historically lost' },
       'no-setup': { cls: 'v-noSetup', txt: 'NO SETUP (HOLD)', bar: '#6b7280', sub: 'engine sees no directional edge' },
     };
+    // ---- Trend setup ------------------------------------------------------
+    // Shows every trend read together. The consensus count is DESCRIPTIVE: it
+    // measured r = -0.0009 against outcomes, so it must never be styled like a
+    // confidence score. Two reads are inverted on the measured sample and are
+    // marked, so a green tick beside them is not read as a good sign.
+    function renderTrend(t) {
+      const box = $('trendBody');
+      if (!t) { box.textContent = 'No trend data for this signal.'; return; }
+      const ARROW = { up: '▲', down: '▼', unknown: '–' };
+      const COLOR = { up: '#4ade80', down: '#f87171', unknown: '#6b7280' };
+
+      const rows = t.reads.map((r) => {
+        const mark = r.agrees === true ? '<span style="color:#4ade80">agrees</span>'
+                   : r.agrees === false ? '<span style="color:#f87171">against</span>'
+                   : '<span class="muted">–</span>';
+        return `<tr>
+          <td style="color:${COLOR[r.direction]};font-weight:700;white-space:nowrap">${ARROW[r.direction]} ${r.direction.toUpperCase()}</td>
+          <td>${r.label}${r.inverted ? ' <span style="color:#fbbf24;font-size:10px">INVERTED</span>' : ''}
+              <div class="muted" style="font-size:10px">${r.detail}</div></td>
+          <td style="white-space:nowrap">${mark}</td>
+          <td class="muted" style="font-size:10px">${r.edge}</td>
+        </tr>`;
+      }).join('');
+
+      const c = t.consensus;
+      box.innerHTML =
+        `<div style="overflow-x:auto"><table class="vtbl"><thead><tr>
+           <th>reads</th><th>trend read</th><th>vs this signal</th><th>measured</th>
+         </tr></thead><tbody>${rows}</tbody></table></div>`
+        + `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #2a2f3a;font-size:11px">`
+        + `<b>Regime:</b> ${t.regime.state || '–'}${t.regime.adx != null ? ` (ADX ${t.regime.adx})` : ''}`
+        + `<span class="muted"> — ${t.regime.detail || ''}</span></div>`
+        + `<div style="margin-top:6px;font-size:11px">`
+        + `<b>Reads agreeing: ${c.of ? `${c.agree} of ${c.of}` : 'n/a'}</b> `
+        + `<span style="color:#fbbf24">— not a confidence score.</span>`
+        + `<div class="muted" style="font-size:10px;margin-top:2px">${c.note}</div></div>`
+        + (t.disagreement
+            ? `<div style="margin-top:6px;font-size:11px;color:#fbbf24">⚠️ The reads disagree with each other. That is information, not an error — this engine is mean-reverting, so it often trades against the slower reads.</div>`
+            : '');
+    }
+
     function renderConfirmation(c) {
       const el = $('confirmBody');
       if (!c) { el.innerHTML = '<span class="muted">No confirmation available.</span>'; return; }
