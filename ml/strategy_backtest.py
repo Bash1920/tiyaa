@@ -222,10 +222,78 @@ def run(spec, series):
     }
 
 
+def evaluate_now(spec, series):
+    """Does this strategy fire on the LATEST CLOSED bar?
+
+    The backtest answers "did these rules ever work". This answers "do they hold
+    right now" — the same rules, the same fields, the same code path, so a live
+    signal can never quietly diverge from the thing that was tested.
+
+    The bar is the last CLOSED one. Evaluating the forming bar would let a
+    condition flicker on and off within the hour.
+    """
+    out = []
+    for symbol, candles in series.items():
+        if len(candles) < 120:
+            out.append({"symbol": symbol, "fires": False, "reason": "not enough history"})
+            continue
+        df = indicators.add_all(build_dataframe(candles))
+        i = len(df) - 1
+        row = df.iloc[i]
+        r = {k: (None if pd.isna(row.get(k)) else float(row.get(k)))
+             for k in ("close", "rsi", "macd", "macd_signal", "sma_20", "sma_50",
+                       "bb_upper", "bb_lower", "atr") if k in row}
+        atr = r.get("atr")
+        if not atr or atr <= 0:
+            out.append({"symbol": symbol, "fires": False, "reason": "ATR unavailable"})
+            continue
+
+        # Report EVERY condition, not just the verdict. A strategy that does not
+        # fire is more useful when you can see which clause missed and by how far.
+        detail = []
+        fires = True
+        for c in (spec.get("entry") or []):
+            fn = FIELDS.get(c.get("field"))
+            v = fn(r, df, i) if fn else None
+            ok = v is not None and OPS[c["op"]](v, float(c["value"]))
+            fires = fires and ok
+            detail.append({"field": c["field"], "op": c["op"], "target": c["value"],
+                           "actual": None if v is None else round(v, 4), "pass": bool(ok)})
+
+        side = (spec.get("side") or "BUY").upper()
+        ex = spec.get("exits") or {}
+        stop_m = float(ex.get("stop_atr", 1.0)); target_m = float(ex.get("target_atr", 2.0))
+        entry = r["close"]
+        round_trip = float((spec.get("costs") or {}).get("round_trip_pct", 0.10))
+        cost_R = round_trip / (100 * atr / entry)
+
+        out.append({
+            "symbol": symbol,
+            "fires": fires,
+            "side": side,
+            "bar_time": int(candles[-1]["time"]),
+            "conditions": detail,
+            "entry": round(entry, 6),
+            "stop": round(entry - stop_m * atr if side == "BUY" else entry + stop_m * atr, 6),
+            "target": round(entry + target_m * atr if side == "BUY" else entry - target_m * atr, 6),
+            "risk_reward": round(target_m / stop_m, 3),
+            "atr": round(atr, 6),
+            "cost_R": round(cost_R, 4),
+            # The trade has to clear its own cost before it is worth taking, so
+            # the number travels WITH the signal rather than living in a report.
+            "net_R_if_target": round(target_m / stop_m - cost_R, 4),
+            "net_R_if_stopped": round(-1.0 - cost_R, 4),
+        })
+    return {"ok": True, "mode": "signal", "signals": out}
+
+
 def main():
     try:
         payload = json.loads(sys.stdin.read())
-        out = run(payload["spec"], payload["series"])
+        if payload.get("mode") == "signal":
+            out = evaluate_now(payload["spec"], payload["series"])
+        else:
+            out = run(payload["spec"], payload["series"])
     except Exception as e:  # noqa: BLE001 — the Node side surfaces this verbatim
         out = {"ok": False, "error": str(e)}
     sys.stdout.write(json.dumps(out))

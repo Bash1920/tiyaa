@@ -85,8 +85,21 @@
         cost more in R. That trade-off is why the cost line above changes with the timeframe.</div>
     </div>
 
-    <button id="run">Run backtest</button>
+    <div class="row">
+      <button id="run">Run backtest</button>
+      <button id="live" title="Do these rules hold on the latest closed bar?">🔔 Check live signal</button>
+      <span style="flex:1"></span>
+      <input id="sname" placeholder="strategy name" style="width:170px">
+      <button id="save">Save</button>
+      <select id="saved" style="min-width:150px"><option value="">— saved strategies —</option></select>
+      <button id="del" title="Delete the selected strategy">✕</button>
+    </div>
     <div class="err" id="err"></div>
+
+    <div class="card" id="liveOut" style="display:none">
+      <h2>Live signal <span class="muted" style="text-transform:none">— evaluated on the last CLOSED bar</span></h2>
+      <div id="liveBody"></div>
+    </div>
 
     <div class="card hidden" id="out" style="display:none">
       <h2>Result</h2>
@@ -199,6 +212,73 @@ async function run() {
   } finally { btn.disabled = false; btn.textContent = 'Run backtest'; }
 }
 
+// ---- saved strategies (local to this browser; no account, no server state) --
+const KEY = 'tiyaaStrategies';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const store = (o) => localStorage.setItem(KEY, JSON.stringify(o));
+
+function currentSpec() {
+  return {
+    symbols: [...document.querySelectorAll('.syms input:checked')].map(i => i.value),
+    timeframe: $('tf').value, side: $('side').value,
+    entry: [...document.querySelectorAll('.cond')].map(d => ({
+      field: d.querySelector('.cf').value, op: d.querySelector('.co').value,
+      value: parseFloat(d.querySelector('.cv').value),
+    })),
+    exits: { stop_atr: +$('stop').value, target_atr: +$('target').value, max_bars: +$('bars').value },
+    costs: { round_trip_pct: +$('fee').value },
+  };
+}
+
+function applySpec(sp) {
+  document.querySelectorAll('.syms input').forEach(i => { i.checked = sp.symbols.includes(i.value); });
+  $('tf').value = sp.timeframe; $('side').value = sp.side;
+  $('stop').value = sp.exits.stop_atr; $('target').value = sp.exits.target_atr;
+  $('bars').value = sp.exits.max_bars; $('fee').value = sp.costs.round_trip_pct;
+  $('conds').innerHTML = '';
+  sp.entry.forEach(c => addCond(c.field, c.op, c.value));
+  costHint();
+}
+
+function refreshSaved(sel) {
+  const all = load();
+  $('saved').innerHTML = '<option value="">— saved strategies —</option>'
+    + Object.keys(all).map(k => `<option${k === sel ? ' selected' : ''}>${k}</option>`).join('');
+}
+
+async function checkLive() {
+  const btn = $('live'); btn.disabled = true; btn.textContent = 'Checking…';
+  $('err').textContent = '';
+  try {
+    const r = await (await fetch('/api/v1/strategy/signal', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentSpec()),
+    })).json();
+    if (!r.success) throw new Error(r.details || r.error);
+    $('liveOut').style.display = '';
+    $('liveBody').innerHTML =
+      `<div style="margin-bottom:8px"><b>${r.firing_count}</b> of ${r.signals.length} firing `
+      + `<span class="muted">· ${r.timeframe} · ${new Date(r.checked_at).toLocaleTimeString()}</span></div>`
+      + r.signals.map(s => {
+          const conds = (s.conditions || []).map(c =>
+            `<div style="font-size:11px;color:${c.pass ? '#4ade80' : '#f87171'}">`
+            + `${c.pass ? '✔' : '✘'} ${c.field} ${c.op} ${c.target} <span class="muted">— actual ${c.actual}</span></div>`).join('');
+          const levels = s.fires
+            ? `<div style="font-size:12px;margin-top:4px">entry <b>${s.entry}</b> · stop ${s.stop} · target ${s.target} · R:R ${s.risk_reward}`
+              + `<div class="hint">cost ${s.cost_R}R → net <b style="color:#4ade80">${s.net_R_if_target > 0 ? '+' : ''}${s.net_R_if_target}R</b> if target, `
+              + `<b style="color:#f87171">${s.net_R_if_stopped}R</b> if stopped</div></div>`
+            : '';
+          return `<div style="border-top:1px solid #2a2f3a;padding:7px 0">`
+            + `<b>${s.symbol}</b> ${s.fires ? '<span style="color:#4ade80">🔔 FIRES ' + s.side + '</span>'
+                                            : '<span class="muted">· quiet</span>'}`
+            + (s.reason ? ` <span class="muted">(${s.reason})</span>` : '')
+            + conds + levels + '</div>';
+        }).join('')
+      + `<div class="hint" style="margin-top:8px">${r.note}</div>`;
+  } catch (e) { $('err').textContent = e.message; }
+  finally { btn.disabled = false; btn.textContent = '🔔 Check live signal'; }
+}
+
 (async () => {
   $('syms').innerHTML = SYMBOLS.map((s, i) =>
     `<label><input type="checkbox" value="${s}" ${i < 3 ? 'checked' : ''}>${s}</label>`).join('');
@@ -208,6 +288,21 @@ async function run() {
   $('add').onclick = () => addCond();
   $('tf').onchange = costHint;
   $('run').onclick = run;
+  $('live').onclick = checkLive;
+  $('save').onclick = () => {
+    const name = ($('sname').value || '').trim();
+    if (!name) { $('err').textContent = 'give the strategy a name first'; return; }
+    const all = load(); all[name] = currentSpec(); store(all);
+    refreshSaved(name); $('err').textContent = '';
+  };
+  $('saved').onchange = () => {
+    const all = load(); const sp = all[$('saved').value];
+    if (sp) { applySpec(sp); $('sname').value = $('saved').value; }
+  };
+  $('del').onclick = () => {
+    const all = load(); delete all[$('saved').value]; store(all); refreshSaved();
+  };
+  refreshSaved();
   costHint();
 })();
 </script>

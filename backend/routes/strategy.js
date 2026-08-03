@@ -40,7 +40,7 @@ const OPERATORS = ['<', '<=', '>', '>='];
 const MAX_SYMBOLS = 6;
 const BARS = 1000;   // the keyless Binance/Yahoo ceiling
 
-function runBacktest(spec, series) {
+function runBacktest(spec, series, mode) {
   return new Promise((resolve, reject) => {
     const proc = spawn(PYTHON_BIN, [SCRIPT], { cwd: ML_DIR });
     let out = '';
@@ -59,7 +59,7 @@ function runBacktest(spec, series) {
       try { resolve(JSON.parse(out)); }
       catch { reject(new Error(`unreadable backtest output: ${out.slice(0, 200)}`)); }
     });
-    proc.stdin.write(JSON.stringify({ spec, series }));
+    proc.stdin.write(JSON.stringify({ spec, series, mode }));
     proc.stdin.end();
   });
 }
@@ -107,6 +107,52 @@ router.post('/backtest', async (req, res) => {
     });
   } catch (e) {
     res.status(400).json({ success: false, error: 'Backtest failed', details: e.message });
+  }
+});
+
+// POST /api/v1/strategy/signal — does this strategy fire RIGHT NOW?
+//
+// Deliberately the same engine and the same field definitions as the backtest.
+// A separate live path is how a strategy comes to mean one thing when tested and
+// another when traded.
+router.post('/signal', async (req, res) => {
+  try {
+    const spec = req.body || {};
+    const symbols = (spec.symbols || []).slice(0, MAX_SYMBOLS);
+    const timeframe = spec.timeframe || '4h';
+    if (!symbols.length) throw new Error('pick at least one symbol');
+    if (!(spec.entry || []).length) throw new Error('add at least one entry condition');
+
+    const series = {};
+    const skipped = [];
+    await Promise.all(symbols.map(async (s) => {
+      try {
+        // 200 bars is plenty to settle every indicator; no need for the full
+        // history a backtest wants.
+        const c = await marketData.fetchCandles(s, timeframe, 250);
+        if (c.length < 120) { skipped.push(`${s} (only ${c.length} bars)`); return; }
+        series[s] = c;
+      } catch (e) { skipped.push(`${s} (${e.message})`); }
+    }));
+    if (!Object.keys(series).length) throw new Error(`no usable data. ${skipped.join('; ')}`);
+
+    const result = await runBacktest(spec, series, 'signal');
+    if (!result.ok) throw new Error(result.error || 'evaluation failed');
+    const firing = (result.signals || []).filter((s) => s.fires);
+
+    res.json({
+      success: true,
+      timeframe,
+      checked_at: new Date().toISOString(),
+      firing_count: firing.length,
+      signals: result.signals,
+      symbols_skipped: skipped,
+      note: 'Evaluated on the last CLOSED bar. A firing strategy means the rules you wrote are '
+          + 'currently true — it is not a recommendation, and a strategy that failed its backtest '
+          + 'gate is no better for having fired.',
+    });
+  } catch (e) {
+    res.status(400).json({ success: false, error: 'Signal evaluation failed', details: e.message });
   }
 });
 
