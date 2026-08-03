@@ -22,6 +22,7 @@ app.use('/api/v1/diagnostics', require('./routes/diagnostics'));
 app.use('/api/v1/ab-test', require('./routes/abtest'));
 app.use('/api/v1/track-record', require('./routes/trackRecord'));
 app.use('/api/v1/monitor', require('./routes/monitor'));
+app.use('/api/v1/strategy', require('./routes/strategy'));
 
 app.get('/health', (_req, res) =>
   res.json({ status: 'OK', timestamp: new Date().toISOString() })

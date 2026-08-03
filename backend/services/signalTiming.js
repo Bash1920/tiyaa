@@ -3,9 +3,14 @@
 // candles arrive we resolve it to Won / Lost / Expired.
 const config = require('./config');
 
+// THE canonical bar-length table. marketData imports it rather than keeping its
+// own — two copies had already drifted apart ('1w' here, '1wk' there; 4h present
+// in one and missing from the other), and a timeframe the data layer accepts but
+// the route rejects is indistinguishable from a broken feed.
 const TF_MS = {
   '1m': 60_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
-  '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000, '1wk': 604_800_000,
+  '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '6h': 21_600_000,
+  '12h': 43_200_000, '1d': 86_400_000, '1w': 604_800_000, '1wk': 604_800_000,
 };
 
 const DEFAULT_BARS_VALID = 8; // how many bars a signal stays actionable

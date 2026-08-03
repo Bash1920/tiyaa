@@ -6,15 +6,30 @@ const db = require('./db');
 
 const RANGE_FOR_INTERVAL = {
   '1m': '1d', '2m': '5d', '5m': '5d', '15m': '5d', '30m': '1mo',
-  '60m': '1mo', '1h': '1mo', '1d': '6mo', '1wk': '2y',
+  '60m': '1mo', '1h': '1mo', '1d': '6mo', '1w': '2y', '1wk': '2y',
 };
 
-// Our timeframe -> Binance interval
-const BINANCE_INTERVAL = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '1d': '1d' };
+// Our timeframe -> Binance interval.
+//
+// '4h' was MISSING here and the lookup fell back to '15m', so every request for
+// 4h data silently received 15-minute bars — including a whole backtest whose
+// conclusion ("4h is the only viable timeframe") was therefore drawn from the
+// wrong data entirely. A silent fallback on a data feed is not a default, it is
+// a wrong answer wearing the right label. Unknown timeframes now THROW.
+const BINANCE_INTERVAL = {
+  '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
+  '1h': '1h', '2h': '2h', '4h': '4h', '6h': '6h', '12h': '12h',
+  '1d': '1d', '1w': '1w',
+};
 
-// Bar length in ms — used to tell a closed candle from the one still forming.
-const TF_MS = {
-  '1m': 60e3, '5m': 300e3, '15m': 900e3, '30m': 1800e3, '1h': 3600e3, '1d': 86400e3,
+// Bar length in ms, imported rather than redeclared — see signalTiming for why
+// a second copy is a bug rather than a convenience.
+const { TF_MS } = require('./signalTiming');
+
+// Yahoo has no 4h/6h/12h bar. Saying so beats serving 15m under a 4h label.
+const YAHOO_INTERVAL = {
+  '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m',
+  '1h': '60m', '1d': '1d', '1w': '1wk',
 };
 
 const cache = new Map(); // key -> {at, candles}
@@ -118,7 +133,10 @@ function isCrypto(symbol) {
 
 async function fetchFromBinance(symbol, timeframe, limit) {
   const bSym = toBinanceSymbol(symbol);
-  const interval = BINANCE_INTERVAL[timeframe] || '15m';
+  const interval = BINANCE_INTERVAL[timeframe];
+  if (!interval) {
+    throw new Error(`unsupported timeframe "${timeframe}" — supported: ${Object.keys(BINANCE_INTERVAL).join(', ')}`);
+  }
   const url = `https://api.binance.com/api/v3/klines?symbol=${bSym}&interval=${interval}&limit=${Math.min(limit, 1000)}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Binance HTTP ${res.status} for ${bSym}`);
@@ -148,7 +166,10 @@ async function fetchFromBinance(symbol, timeframe, limit) {
 }
 
 async function fetchFromYahoo(symbol, timeframe, limit) {
-  const interval = timeframe === '1h' ? '60m' : timeframe;
+  const interval = YAHOO_INTERVAL[timeframe];
+  if (!interval) {
+    throw new Error(`Yahoo has no "${timeframe}" bar for ${symbol} — supported: ${Object.keys(YAHOO_INTERVAL).join(', ')}`);
+  }
   const range = RANGE_FOR_INTERVAL[timeframe] || '5d';
   const url =
     `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Tiyaa.ai — Strategy Builder</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin:0; padding:24px; font:14px/1.5 -apple-system,'Segoe UI',sans-serif;
+           background:#0e1117; color:#e6e6e6; }
+    .wrap { max-width:1000px; margin:0 auto; }
+    h1 { font-size:20px; margin:0 0 4px; display:flex; gap:8px; align-items:center; }
+    h1 .logo { color:#8ab4ff; }
+    .sub { color:#9aa4b2; font-size:13px; margin-bottom:18px; }
+    .card { background:#131a26; border:1px solid #2a2f3a; border-radius:12px; padding:14px; margin-bottom:14px; }
+    .card h2 { font-size:12px; color:#9aa4b2; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; }
+    input, select, button { background:#1c2333; color:#e6e6e6; border:1px solid #2f3b54;
+      border-radius:8px; padding:8px 10px; font-size:13px; }
+    button { cursor:pointer; font-weight:600; }
+    #run { background:#2563eb; border-color:#2563eb; padding:10px 18px; }
+    #run:hover { background:#1d4ed8; }
+    button:disabled { opacity:.55; cursor:default; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+    .cond { display:flex; gap:6px; align-items:center; margin-bottom:6px; flex-wrap:wrap; }
+    .cond .x { background:#3a1212; border-color:#7f1d1d; color:#fca5a5; padding:6px 10px; }
+    .hint { color:#6b7280; font-size:11px; margin-top:2px; }
+    .muted { color:#8b95a5; }
+    label.f { font-size:11px; color:#9aa4b2; display:block; margin-bottom:3px; }
+    .syms { display:flex; gap:6px; flex-wrap:wrap; }
+    .syms label { background:#1c2333; border:1px solid #2f3b54; border-radius:8px;
+      padding:5px 10px; font-size:12px; cursor:pointer; display:flex; gap:5px; align-items:center; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th { text-align:left; color:#6b7280; font-weight:500; font-size:10px;
+      text-transform:uppercase; padding:0 8px 5px 0; }
+    td { padding:4px 8px 4px 0; font-variant-numeric:tabular-nums; }
+    .vb { font-size:15px; font-weight:800; padding:6px 14px; border-radius:8px; display:inline-block; }
+    .v-pass { background:#14532d; color:#4ade80; }
+    .v-losing { background:#3a1212; color:#fca5a5; }
+    .v-inconclusive, .v-no-trades { background:#422006; color:#fbbf24; }
+    .fail { color:#fca5a5; font-size:12px; margin:3px 0; }
+    .err { color:#f87171; font-size:13px; min-height:18px; }
+    .foot { color:#6b7280; font-size:11px; margin-top:20px; }
+    a { color:#8ab4ff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1><span class="logo">◆</span> Strategy Builder</h1>
+    <div class="sub">
+      Compose entry rules, test them across instruments, and see the result <b>net of trading costs</b>.
+      Designed to make it hard to conclude something works. <a href="/">← back to charts</a>
+    </div>
+
+    <div class="card">
+      <h2>1 · Instruments &amp; timeframe</h2>
+      <div class="syms" id="syms"></div>
+      <div class="row" style="margin-top:10px">
+        <div><label class="f">Timeframe</label>
+          <select id="tf">
+            <option value="15m">15m</option><option value="1h">1h</option>
+            <option value="4h" selected>4h</option><option value="12h">12h</option>
+            <option value="1d">1d</option>
+          </select></div>
+        <div><label class="f">Direction</label>
+          <select id="side"><option value="BUY">BUY</option><option value="SELL">SELL</option></select></div>
+        <div><label class="f">Round-trip fee %</label>
+          <input id="fee" type="number" step="0.01" value="0.10" style="width:90px"></div>
+      </div>
+      <div class="hint" id="costHint"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Entry conditions <span class="muted" style="text-transform:none">— all must be true</span></h2>
+      <div id="conds"></div>
+      <button id="add" style="margin-top:6px">+ add condition</button>
+    </div>
+
+    <div class="card">
+      <h2>3 · Exits</h2>
+      <div class="row">
+        <div><label class="f">Stop (× ATR)</label><input id="stop" type="number" step="0.1" value="1.0" style="width:90px"></div>
+        <div><label class="f">Target (× ATR)</label><input id="target" type="number" step="0.1" value="2.0" style="width:90px"></div>
+        <div><label class="f">Give up after (bars)</label><input id="bars" type="number" value="8" style="width:90px"></div>
+      </div>
+      <div class="hint">1R = the stop distance. Fees are a fixed % of price, so a tight stop makes each trade
+        cost more in R. That trade-off is why the cost line above changes with the timeframe.</div>
+    </div>
+
+    <button id="run">Run backtest</button>
+    <div class="err" id="err"></div>
+
+    <div class="card hidden" id="out" style="display:none">
+      <h2>Result</h2>
+      <div id="verdict"></div>
+      <div id="body"></div>
+    </div>
+
+    <div class="foot">
+      Backtests describe the past. Passing the gate means the rules were not disproved on this data —
+      it is not a prediction, and nothing here is financial advice. This tool does not place orders.
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SYMBOLS = ['BTC-USD','ETH-USD','XAUUSD','SOL-USD','BNB-USD','NIFTY'];
+// Median cost in R, measured over 1000 bars per timeframe. Shown BEFORE the run
+// because it is the number a strategy has to beat, and seeing it after the
+// result invites treating a gross figure as the answer.
+const COST = {
+  '15m': { 'BTC-USD':0.53, 'ETH-USD':0.36, 'XAUUSD':0.90 },
+  '1h':  { 'BTC-USD':0.20, 'ETH-USD':0.16, 'XAUUSD':0.35 },
+  '4h':  { 'BTC-USD':0.08, 'ETH-USD':0.06, 'XAUUSD':0.15 },
+  '12h': { 'BTC-USD':0.05, 'ETH-USD':0.04, 'XAUUSD':0.10 },
+  '1d':  { 'BTC-USD':0.03, 'ETH-USD':0.02, 'XAUUSD':0.07 },
+};
+let FIELDS = [], OPS = [];
+
+function costHint() {
+  const c = COST[$('tf').value] || {};
+  const parts = Object.entries(c).map(([k,v]) => `${k} ${v}R`).join(' · ');
+  $('costHint').innerHTML = parts
+    ? `Typical cost per trade at ${$('tf').value}: <b>${parts}</b> — a strategy must clear this before it earns anything.`
+    : '';
+}
+
+function addCond(f, op, v) {
+  const d = document.createElement('div');
+  d.className = 'cond';
+  d.innerHTML =
+    `<select class="cf">${FIELDS.map(x=>`<option value="${x.key}">${x.label}</option>`).join('')}</select>`
+    + `<select class="co">${OPS.map(o=>`<option>${o}</option>`).join('')}</select>`
+    + `<input class="cv" type="number" step="any" value="${v ?? 30}" style="width:100px">`
+    + `<button class="x">remove</button>`
+    + `<div class="hint" style="width:100%"></div>`;
+  $('conds').appendChild(d);
+  const sel = d.querySelector('.cf');
+  if (f) sel.value = f;
+  if (op) d.querySelector('.co').value = op;
+  const hint = () => {
+    const meta = FIELDS.find(x => x.key === sel.value);
+    d.querySelector('.hint').textContent = meta ? meta.hint : '';
+  };
+  sel.onchange = hint; hint();
+  d.querySelector('.x').onclick = () => d.remove();
+}
+
+function fmtRow(name, s) {
+  if (!s) return `<tr><td>${name}</td><td colspan="5" class="muted">too few trades</td></tr>`;
+  const net = s.net_R > 0 ? '#4ade80' : '#f87171';
+  const ci = s.ci_low == null ? '–' : `[${s.ci_low >= 0 ? '+' : ''}${s.ci_low}, ${s.ci_high >= 0 ? '+' : ''}${s.ci_high}]`;
+  return `<tr><td>${name}</td><td>${s.trades}</td><td>${s.win_pct}%</td>`
+    + `<td class="muted">${s.gross_R >= 0 ? '+' : ''}${s.gross_R}R</td>`
+    + `<td style="color:${net};font-weight:700">${s.net_R >= 0 ? '+' : ''}${s.net_R}R</td>`
+    + `<td class="muted">${ci}</td><td class="muted">${s.median_cost_R}R</td>`
+    + `<td class="muted">${s.untradeable_pct}%</td></tr>`;
+}
+
+async function run() {
+  const btn = $('run'); btn.disabled = true; btn.textContent = 'Running…';
+  $('err').textContent = ''; $('out').style.display = 'none';
+  try {
+    const symbols = [...document.querySelectorAll('.syms input:checked')].map(i => i.value);
+    const entry = [...document.querySelectorAll('.cond')].map(d => ({
+      field: d.querySelector('.cf').value,
+      op: d.querySelector('.co').value,
+      value: parseFloat(d.querySelector('.cv').value),
+    }));
+    const spec = {
+      symbols, timeframe: $('tf').value, side: $('side').value, entry,
+      exits: { stop_atr: +$('stop').value, target_atr: +$('target').value, max_bars: +$('bars').value },
+      costs: { round_trip_pct: +$('fee').value },
+    };
+    const r = await (await fetch('/api/v1/strategy/backtest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spec),
+    })).json();
+    if (!r.success) throw new Error(r.details || r.error);
+
+    $('out').style.display = '';
+    const LABEL = { 'passes-gate':'PASSES GATE', losing:'LOSING', inconclusive:'INCONCLUSIVE', 'no-trades':'NO TRADES' };
+    $('verdict').innerHTML = `<span class="vb v-${r.verdict}">${LABEL[r.verdict] || r.verdict}</span>`
+      + (r.verdict === 'passes-gate'
+          ? '<span class="muted" style="margin-left:10px">Not disproved on this data. That is not the same as profitable in future.</span>'
+          : '')
+      + (r.gate_failures || []).map(f => `<div class="fail">✗ ${f}</div>`).join('');
+
+    if (r.verdict === 'no-trades') { $('body').innerHTML = `<div class="muted">${r.reason}</div>`; return; }
+    $('body').innerHTML =
+      '<table style="margin-top:10px"><thead><tr><th></th><th>trades</th><th>win</th>'
+      + '<th>gross</th><th>NET</th><th>95% CI (net)</th><th>median cost</th><th>untradeable</th></tr></thead><tbody>'
+      + fmtRow('<b>overall</b>', r.overall)
+      + fmtRow('in-sample (first 60%)', r.in_sample)
+      + fmtRow('out-of-sample (last 40%)', r.out_of_sample)
+      + Object.entries(r.per_symbol || {}).map(([k, v]) => fmtRow(`<span class="muted">${k}</span>`, v)).join('')
+      + '</tbody></table>'
+      + `<div class="hint" style="margin-top:8px">${r.note}</div>`
+      + (r.symbols_skipped?.length ? `<div class="fail">skipped: ${r.symbols_skipped.join('; ')}</div>` : '');
+  } catch (e) {
+    $('err').textContent = e.message;
+  } finally { btn.disabled = false; btn.textContent = 'Run backtest'; }
+}
+
+(async () => {
+  $('syms').innerHTML = SYMBOLS.map((s, i) =>
+    `<label><input type="checkbox" value="${s}" ${i < 3 ? 'checked' : ''}>${s}</label>`).join('');
+  const f = await (await fetch('/api/v1/strategy/fields')).json();
+  FIELDS = f.fields; OPS = f.operators;
+  addCond('rsi', '<', 35);
+  $('add').onclick = () => addCond();
+  $('tf').onchange = costHint;
+  $('run').onclick = run;
+  costHint();
+})();
+</script>
+</body>
+</html>
