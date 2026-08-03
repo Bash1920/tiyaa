@@ -116,12 +116,24 @@ const { crossCheck } = require('../services/venueCheck');
 
 (async () => {
   console.log('\n  cross-venue price check (needs network)');
+  // The live price must come from OUR feed, not a literal. An earlier version
+  // hardcoded 62781 as "the real BTC price"; BTC moved 1.6% and the test began
+  // failing on the passage of time rather than on a defect. The invariant being
+  // tested is "our feed agrees with an independent venue" — so fetch ours.
+  let livePrice = null;
+  try {
+    const { fetchCandles } = require('../services/marketData');
+    const c = await fetchCandles('BTC-USD', '1h', 2);
+    livePrice = c[c.length - 1].close;
+  } catch { /* handled as a skip below */ }
+
   const cases = [
-    ['BTC-USD', 62781, true,  'real BTC price agrees with Coinbase'],
-    ['BTC-USD', 28,    false, 'a $28 Bitcoin is caught'],
-    ['NIFTY',   24589, null,  'no reference configured -> not checked'],
-  ];
+    [livePrice, true,  'our live BTC price agrees with Coinbase', 'BTC-USD'],
+    [28,        false, 'a $28 Bitcoin is caught',                 'BTC-USD'],
+    [24589,     null,  'no reference configured -> not checked',  'NIFTY'],
+  ].map(([px, want, name, sym]) => [sym, px, want, name]);
   for (const [sym, px, want, name] of cases) {
+    if (px == null) { console.log(`  SKIP  ${name.padEnd(36)} (could not fetch a live price)`); continue; }
     let got;
     try {
       const r = await crossCheck(sym, px);
