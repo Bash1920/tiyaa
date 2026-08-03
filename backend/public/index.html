@@ -505,7 +505,7 @@
                 // Conditions carry their own icon: a shut market and a ranging
                 // one are different facts, and 🌙 on both reads as "closed".
                 ...(i.market_notes || []).map((m) =>
-                  `<div class="muted">${{trend_coin_flip:'⚖️',contradictory_patterns:'🔀',pattern_opposes_signal:'🔀'}[m.code] || '🌙'} ${m.message}`
+                  `<div class="muted">${{trend_coin_flip:'⚖️',contradictory_patterns:'🔀',pattern_opposes_signal:'🔀',trend_lags_price:'📉'}[m.code] || '🌙'} ${m.message}`
                   + (m.detail ? ` <span style="opacity:.7">(${m.detail})</span>` : '') + '</div>'),
               ].join('') || '<span class="muted">—</span>';
               const sigCls = i.signal === 'BUY' ? 'BUY' : i.signal === 'SELL' ? 'SELL' : '';

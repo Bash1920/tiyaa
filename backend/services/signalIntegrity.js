@@ -279,6 +279,46 @@ function checkSignal(sig, candles, source, resolvedSymbol) {
     }
   }
 
+  // ---- 16. TREND CHECK LAGS ACTUAL PRICE DIRECTION ----------------------
+  // The SMA20/SMA50 cross is slow. Observed 3 Aug 2026: BTC had fallen 4.27%
+  // over a week and ETH 6.05%, and the cross read UPTREND on both — by 0.107%
+  // and 0.09%. Trend alignment is mandatory for TAKE, so the app showed BUY
+  // setups in a visibly falling market and said "uptrend" with a straight face.
+  //
+  // INFO, and the gate is NOT changed, because requiring price direction to
+  // agree was measured and it deletes profitable signals (2529 signals, 1h,
+  // walk-forward, paired on the disagreements):
+  //     also require 6h  price direction   dropped signals ran +0.119R
+  //     also require 24h price direction   dropped signals ran +0.099R
+  //     also require 72h price direction   dropped signals ran +0.208R
+  //   and split by 72h direction, the DISAGREEING TAKEs returned +0.208R
+  //   [+0.049, +0.367] against +0.024R for the agreeing ones.
+  //
+  // The engine is buying weakness near support — mean reversion — and that is
+  // where its edge measures strongest. The signal is not wrong. What was wrong
+  // was the app calling it an uptrend while price fell and showing no trace of
+  // the fall, so this states the actual move next to the label.
+  if (Array.isArray(candles) && candles.length > 72 && Number.isFinite(tfMs)) {
+    const cl = candles.map((c) => c.close).filter(Number.isFinite);
+    const px = cl[cl.length - 1];
+    const back = (n) => (cl.length > n ? 100 * (px - cl[cl.length - 1 - n]) / cl[cl.length - 1 - n] : null);
+    const r24 = back(24);
+    const r72 = back(72);
+    const up = ind.sma_20 != null && ind.sma_50 != null ? ind.sma_20 > ind.sma_50 : null;
+    // A FLAT market is not a contradiction. Treating "not positive" as "went the
+    // other way" fires this on every unchanged series, which is how a note stops
+    // meaning anything. Require a real move on both lookbacks.
+    const MOVED = 0.25; // percent
+    const moved = r24 != null && r72 != null
+      && Math.abs(r24) >= MOVED && Math.abs(r72) >= MOVED;
+    if (up !== null && moved && (up !== (r24 > 0)) && (up !== (r72 > 0))) {
+      const bars = (n) => `${n} bars ${back(n) >= 0 ? '+' : ''}${back(n).toFixed(2)}%`;
+      issues.push(issue('info', 'trend_lags_price',
+        `The moving-average cross reads ${up ? 'UPTREND' : 'DOWNTREND'}, but price has actually gone the other way. The cross lags; this is a mean-reversion setup, not a momentum one.`,
+        `${bars(24)}, ${bars(72)} — cross says ${up ? 'up' : 'down'}`));
+    }
+  }
+
   // ---- 15. CONTRADICTORY CANDLESTICK PATTERNS ---------------------------
   // The checklist item only tests that SOME pattern printed, not that it backs
   // the trade — and 22% of directional signals carry a bullish and a bearish

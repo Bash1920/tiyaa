@@ -38,7 +38,8 @@ const WATCHLIST = [
 // They are still reported, just as conditions rather than bugs.
 const MARKET_CLOSED_CODES = new Set(['data_stale', 'data_stale_session', 'data_lagging']);
 const CONDITION_CODES = new Set([...MARKET_CLOSED_CODES,
-  'trend_coin_flip', 'contradictory_patterns', 'pattern_opposes_signal']);
+  'trend_coin_flip', 'contradictory_patterns', 'pattern_opposes_signal',
+  'trend_lags_price']);
 
 function summarise(sig) {
   const integ = sig.integrity || {};

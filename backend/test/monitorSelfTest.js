@@ -89,6 +89,15 @@ t('every pattern opposes the signal', (s) => {
   s.patterns_detected = ['Shooting Star', 'Evening Star'];
 }, 'pattern_opposes_signal');
 
+// SMA cross says up while price fell over both lookbacks — the 3 Aug case.
+t('trend check lags actual price', (s) => {
+  s.indicators.sma_20 = 101; s.indicators.sma_50 = 100;   // cross says UP
+}, 'trend_lags_price', [...Array(200)].map((_, i) => ({
+  // a steadily FALLING series, so 24h and 72h price change are both negative
+  time: now - (200 - i) * H, open: 100, high: 101, low: 99,
+  close: 200 - i * 0.5, volume: 1,
+})));
+
 console.log('\n  false positives — these must NOT be reported as defects');
 // A HOLD carries reference levels that do not follow the ATR multiples. Checking
 // them flagged every HOLD as defective until this was fixed.
