@@ -66,7 +66,15 @@ function resolveSymbol(symbol) {
   const m = /^([A-Z]+):(.+)$/.exec(raw);
   const exchange = m ? m[1] : null;
   const rest = m ? m[2] : raw;
-  const key = rest.replace(/[-/]/g, '');
+  // Strip the perpetual suffix BEFORE the alias lookup. normalizeCryptoBase
+  // already strips it, so BTCUSD.P worked by falling through to the crypto
+  // path — but XAUUSD.P did not, because the alias table holds XAUUSD and the
+  // lookup was handed "XAUUSD.P". It fell through to Yahoo and 404'd.
+  //
+  // Every instrument on Delta is quoted with .P, so typing what is on the chart
+  // has to work for all of them, not just the ones whose base happens to look
+  // like crypto.
+  const key = rest.replace(/[-/]/g, '').replace(/\.(P|PERP)$/, '');
 
   if (SYMBOL_ALIASES[key]) return SYMBOL_ALIASES[key];
   if (exchange && EXCHANGE_SUFFIX[exchange]) return key + EXCHANGE_SUFFIX[exchange];

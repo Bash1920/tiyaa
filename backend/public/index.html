@@ -386,32 +386,6 @@
     async function runDiagnostics() {
       const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
       $('diagBox').classList.remove('hidden');
-      $('diagBody').innerHTML = '<span class="muted">Running system checks and live signal probes…</span>';
-      try {
-        const r = await (await fetch('/api/v1/diagnostics')).json();
-        const badge = { healthy: ['#14532d', '#4ade80', 'HEALTHY'],
-                        degraded: ['#422006', '#fbbf24', 'DEGRADED'],
-                        action_needed: ['#3a1212', '#f87171', 'ACTION NEEDED'] }[r.overall];
-        let html = `<div style="margin-bottom:8px;"><span style="background:${badge[0]};color:${badge[1]};padding:4px 10px;border-radius:6px;font-weight:800;font-size:12px;">${badge[2]}</span>
-          <span class="muted" style="margin-left:10px;">${r.summary.system_checks} system \u00b7 ${r.summary.signal_probes} data feeds</span></div>`;
-        for (const c of r.checks) {
-          html += `<div class="dg"><span>${c.ok ? '\u2705' : '\u274C'}</span><span class="n">${c.name.replace(/_/g,' ')}</span><span class="d">${c.detail}</span></div>`;
-        }
-        for (const p of r.probes) {
-          const icon = p.ok && p.status === 'ok' ? '\u2705' : (p.ok ? '\u26A0\uFE0F' : '\u274C');
-          const iss = (p.issues || []).map(i => i.message).join(' ');
-          html += `<div class="dg"><span>${icon}</span><span class="n">${p.symbol}</span><span class="d">${iss || p.label + ' \u2014 signal ' + (p.signal || '?')}</span></div>`;
-        }
-        html += `<div class="muted" style="font-size:10px;margin-top:8px;">checked ${new Date(r.checked_at).toLocaleTimeString()}</div>`;
-        $('diagBody').innerHTML = html;
-      } catch (e) {
-        $('diagBody').innerHTML = `<span style="color:#f87171">System check failed: ${e.message}</span>`;
-      } finally { btn.disabled = false; btn.textContent = '🩺 System check'; }
-    }
-    $('diag').onclick = runDiagnostics;
-    async function runDiagnostics() {
-      const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
-      $('diagBox').classList.remove('hidden');
       $('diagBody').innerHTML = '<span class="muted">Running system checks and live data-feed probes…</span>';
       try {
         const r = await (await fetch('/api/v1/diagnostics')).json();
