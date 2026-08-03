@@ -16,6 +16,8 @@ const express = require('express');
 const router = express.Router();
 
 const { analyzeSymbol } = require('../services/analysisService');
+const { canonicalSymbol, resolveSymbol } = require('../services/marketData');
+const { crossCheck } = require('../services/venueCheck');
 
 // The four the user watches. Kept explicit rather than derived from the DB so
 // the monitor covers a fixed panel that does not drift as symbols come and go.
@@ -84,7 +86,31 @@ router.get('/', async (req, res) => {
     WATCHLIST.map(async (item) => {
       try {
         const sig = await analyzeSymbol(item.symbol, timeframe);
-        return { ...item, ...summarise(sig) };
+        const row = { ...item, ...summarise(sig) };
+
+        // Ask an INDEPENDENT venue what this instrument costs. Everything else
+        // in the monitor validates the feed against itself, so a coherently
+        // wrong feed passes every other check.
+        row.mapping = {
+          requested: item.symbol,
+          canonical: canonicalSymbol(item.symbol),
+          resolved: resolveSymbol(item.symbol),
+        };
+        row.venue_check = await crossCheck(row.mapping.canonical, sig.entry_price);
+
+        // A confirmed price mismatch is a real defect and must colour the row.
+        // ok === null means the reference was unreachable, which is not evidence
+        // of anything and must NOT be treated as a failure.
+        if (row.venue_check && row.venue_check.ok === false) {
+          row.bugs.push({
+            severity: 'critical',
+            code: 'venue_price_mismatch',
+            message: `Price disagrees with an independent venue by more than ${row.venue_check.tolerance_pct}% — possible wrong instrument or broken feed.`,
+            detail: `app ${row.venue_check.app_price} vs ${row.venue_check.reference} ${row.venue_check.reference_price} (${row.venue_check.diff_pct > 0 ? '+' : ''}${row.venue_check.diff_pct}%)`,
+          });
+          row.status = 'bug';
+        }
+        return row;
       } catch (e) {
         // A thrown fetch is itself a finding — report it in the panel rather
         // than 500-ing the request and hiding the other three instruments.

@@ -99,5 +99,36 @@ t('HOLD with non-ATR reference levels', (s) => {
   s.confirmation = { verdict: 'no-setup', score: 0, max: 1, checks: [{ label: 'Directional signal', pass: false }] };
 }, null);
 
-console.log(failures ? `\n  ${failures} FAILED\n` : '\n  all passed\n');
-process.exit(failures ? 1 : 0);
+// ---- cross-venue price verification -------------------------------------
+// Lives in its own service because it makes a network call. The point of it is
+// the case the in-feed check structurally cannot catch: a feed that is
+// coherently wrong, e.g. the whole instrument being the wrong one.
+const { crossCheck } = require('../services/venueCheck');
+
+(async () => {
+  console.log('\n  cross-venue price check (needs network)');
+  const cases = [
+    ['BTC-USD', 62781, true,  'real BTC price agrees with Coinbase'],
+    ['BTC-USD', 28,    false, 'a $28 Bitcoin is caught'],
+    ['NIFTY',   24589, null,  'no reference configured -> not checked'],
+  ];
+  for (const [sym, px, want, name] of cases) {
+    let got;
+    try {
+      const r = await crossCheck(sym, px);
+      got = r === null ? null : r.ok;
+    } catch { got = 'threw'; }
+    // ok === null means the reference was unreachable; that is not a failure of
+    // the code under test, so it is reported and skipped rather than failed.
+    if (want !== null && got === null) {
+      console.log(`  SKIP  ${name.padEnd(36)} (reference unreachable)`);
+      continue;
+    }
+    const ok = got === want;
+    if (!ok) failures++;
+    console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(36)} -> ok=${got}`);
+  }
+
+  console.log(failures ? `\n  ${failures} FAILED\n` : '\n  all passed\n');
+  process.exit(failures ? 1 : 0);
+})();

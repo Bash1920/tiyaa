@@ -535,7 +535,20 @@
                   + (m.detail ? ` <span style="opacity:.7">(${m.detail})</span>` : '') + '</div>'),
               ].join('') || '<span class="muted">—</span>';
               const sigCls = i.signal === 'BUY' ? 'BUY' : i.signal === 'SELL' ? 'SELL' : '';
-              return `<tr><td><b>${i.label}</b><div class="muted" style="font-size:10px">${i.venue}</div></td>`
+              // Show the resolved instrument and the independent price check.
+              // "which instrument am I actually looking at" is the question the
+              // gold bug turned on, so it belongs on the row, not in a log.
+              const vc = i.venue_check;
+              const vcHtml = !vc
+                ? '<div class="muted" style="font-size:10px">no independent reference</div>'
+                : vc.ok === true
+                  ? `<div style="font-size:10px;color:#4ade80">✓ ${vc.diff_pct > 0 ? '+' : ''}${vc.diff_pct}% vs ${vc.reference}</div>`
+                  : vc.ok === false
+                    ? `<div style="font-size:10px;color:#f87171">✗ ${vc.diff_pct > 0 ? '+' : ''}${vc.diff_pct}% vs ${vc.reference}</div>`
+                    : `<div class="muted" style="font-size:10px">reference unavailable</div>`;
+              const map = i.mapping
+                ? `<div class="muted" style="font-size:10px">${i.mapping.requested} → ${i.mapping.resolved}</div>` : '';
+              return `<tr><td><b>${i.label}</b>${map}${vcHtml}</td>`
                 + `<td style="color:${st.color};white-space:nowrap">${st.icon} ${st.text}</td>`
                 + `<td class="${sigCls}">${i.signal ?? '–'}${i.confidence != null ? ` <span class="muted">${i.confidence}%</span>` : ''}</td>`
                 + `<td>${i.verdict ?? '–'}${i.score ? ` <span class="muted">${i.score}</span>` : ''}</td>`
