@@ -18,11 +18,6 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api/v1/analysis', analysisRoutes);
 app.use('/api/v1/signals', signalRoutes);
 app.use('/api/v1/market-data', marketDataRoutes);
-app.use('/api/v1/diagnostics', require('./routes/diagnostics'));
-app.use('/api/v1/ab-test', require('./routes/abtest'));
-app.use('/api/v1/track-record', require('./routes/trackRecord'));
-app.use('/api/v1/monitor', require('./routes/monitor'));
-app.use('/api/v1/strategy', require('./routes/strategy'));
 
 app.get('/health', (_req, res) =>
   res.json({ status: 'OK', timestamp: new Date().toISOString() })
@@ -93,7 +88,6 @@ setInterval(() => {
 // Score signals whose window has closed, on a timer rather than only when
 // someone happens to open that symbol. Without it, outcomes for instruments you
 // don't view age out of the candle window and become unjudgeable for ever.
-require('./services/outcomeResolver').start();
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Tiyaa.ai backend on http://localhost:${PORT}`));

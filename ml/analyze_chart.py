@@ -16,8 +16,6 @@ import pandas as pd
 import indicators
 import market_state
 import patterns as pat
-import smc
-import ema_signal
 
 # ---------------------------------------------------------------------------
 # Exit parameters. These are the ONLY fitted numbers in the engine; the vote
@@ -48,9 +46,12 @@ _EXIT_PRESETS = {
     "v2":     {"stop": 2.5, "target": 1.5},
     "legacy": {"stop": 1.0, "target": 2.0},
 }
-EXIT_PROFILE = os.environ.get("TIYAA_EXITS", "v2").strip().lower()
+# Default is LEGACY (stop 1.0 ATR, target 2.0 ATR -> R:R 2.0). It used to default
+# to v2 unless TIYAA_EXITS was passed on every start, so forgetting the variable
+# silently shipped an R:R of 0.6 — a footgun that fired more than once.
+EXIT_PROFILE = os.environ.get("TIYAA_EXITS", "legacy").strip().lower()
 if EXIT_PROFILE not in _EXIT_PRESETS:
-    EXIT_PROFILE = "v2"
+    EXIT_PROFILE = "legacy"
 # The profile the active one is measured against. Only two travel with a signal
 # because the store keeps one challenger slot per row; emitting all three would
 # silently drop one.
@@ -308,9 +309,22 @@ def main():
         timeframe = payload.get("timeframe", "1h")
         data = payload.get("data", [])
 
+        # Which engine calls the direction. Both receive the SAME indicators and
+        # both have their prices computed here in Python, so a signal means the
+        # same thing whichever produced it.
+        engine = (payload.get("engine") or "rules").strip().lower()
+
         df = build_dataframe(data)
         if len(df) < 20:
             result = {"signal": "HOLD", "confidence": 0, "reason": "Insufficient data (<20 candles)"}
+        elif engine == "llm":
+            import llm_signal
+            df = indicators.add_all(df)
+            # Deliberately NOT wrapped in a fallback to the rules engine. If the
+            # model is unreachable the caller must see an error, not a different
+            # engine's answer wearing the LLM label.
+            result = llm_signal.analyse(df, symbol, timeframe,
+                                        model=payload.get("model"))
         else:
             df = indicators.add_all(df)
             candle_patterns = pat.detect_candlestick_patterns(df)
@@ -321,39 +335,17 @@ def main():
             # economic data. Caller may also pass an explicit htf_bias.
             htf_bias = payload.get("htf_bias") or _higher_tf_bias(df)
             result = generate_signal(df, candle_patterns, levels, state, htf_bias)
-            # Market structure (SMC) is REPORTED, never voted on. It feeds the
-            # confirmation checklist as a veto, which is the only role the
-            # measurements support: signals taken against structure returned
-            # -0.151R [-0.202, -0.099] over 1786 samples, while signals with it
-            # were roughly break-even (+0.052R in-sample, +0.056R out, on a 60/40
-            # split — stable, which is why it is trusted at all). Feeding it into
-            # the vote instead would be the seventh attempt to improve this
-            # engine by adding evidence; the previous six all measured worse.
-            result["smc"] = smc.analyse(df)
-            # EMA signal line — the trend authority for the checklist, replacing
-            # the SMA20/50 cross. Measured on 1h across BTC/ETH/XAU/SOL:
-            #     SMA20/50      n=1210  35.8% win  +0.055R  [-0.014, +0.125]
-            #     EMA21+slope   n=1174  38.3% win  +0.108R  [+0.037, +0.179]
-            # and on a 60/40 walk-forward the SMA check fails out-of-sample
-            # (+0.116R -> -0.025R) while the EMA one holds (+0.080R -> +0.149R).
-            #
-            # ADX gating and higher-timeframe agreement are deliberately OFF.
-            # Both are supported by ema_signal.py and both measured WORSE here:
-            # the ADX gate cost ~0.026R, and requiring HTF agreement took the
-            # filter from +0.082R to -0.015R. They stay available, not enabled.
-            ema = ema_signal.analyse(df, timeframe)
-            result["ema_line"] = ema
-            result["ema_agrees"] = ema_signal.agrees_with(
-                ema, result.get("signal"), require_slope=True, require_trend=False,
-            )
-
         result.update(
             {
                 "symbol": symbol,
                 "timeframe": timeframe,
                 "candles_analyzed": len(df),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
-                "model_version": "rules-v1",
+                # setdefault, not overwrite: the LLM engine stamps its own model
+                # name, and clobbering it here reported every LLM signal as
+                # "rules-v1" — the record would have lied about its own origin.
+                "model_version": result.get("model_version") or "rules-v1",
+                "engine": result.get("engine") or "rules",
             }
         )
         print(json.dumps(result))

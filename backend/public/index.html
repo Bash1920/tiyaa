@@ -2,600 +2,232 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Tiyaa.ai — Live Charts</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tiyaa.ai — Trading Signals</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 24px; font: 14px/1.5 -apple-system, 'Segoe UI', sans-serif;
-           background: #0e1117; color: #e6e6e6; }
-    .wrap { max-width: 1000px; margin: 0 auto; }
-    h1 { font-size: 20px; display: flex; gap: 8px; align-items: center; margin: 0 0 4px; }
-    h1 .logo { color: #8ab4ff; }
-    .sub { color: #9aa4b2; margin-bottom: 16px; font-size: 13px; }
-    .controls { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
-    input, select, button { background: #1c2333; color: #e6e6e6; border: 1px solid #2f3b54;
-      border-radius: 8px; padding: 9px 12px; font-size: 14px; }
-    input#symbol { width: 150px; text-transform: uppercase; }
-    button { cursor: pointer; font-weight: 600; }
-    #go { background: #2563eb; border-color: #2563eb; }
-    #go:hover { background: #1d4ed8; }
-    #diag { background: #166534; border-color: #166534; }
-    #diag:hover { background: #14532d; }
-    .dg { display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid #1c2333; font-size:12px; }
-    .dg:first-child { border-top:none; }
-    .dg .n { min-width:150px; color:#c3cad5; }
-    .dg .d { color:#8b95a5; font-size:11px; }
-    button:disabled { opacity: .55; cursor: default; }
-    .quick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-    .quick button { background: #131a26; border-color: #2a2f3a; font-weight: 500; font-size: 12px; padding: 5px 10px; }
-    .quick button:hover { border-color: #3a4a6a; }
-    .chartbox { background: #131a26; border: 1px solid #2a2f3a; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
-    .chart-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
-    .chart-title { font-weight: 700; font-size: 16px; }
-    .src { font-size: 11px; color: #6b7280; }
-    .src .live { color: #22c55e; }
-    canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
-    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    @media (max-width: 720px) { .cols { grid-template-columns: 1fr; } }
-    .card { background: #131a26; border: 1px solid #2a2f3a; border-radius: 12px; padding: 14px; }
-    .card h2 { font-size: 12px; color: #9aa4b2; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
-    .sig { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-    .side { font-size: 26px; font-weight: 800; }
-    .BUY { color: #22c55e; } .SELL { color: #ef4444; } .HOLD, .ERROR { color: #eab308; }
-    .conf { color: #9aa4b2; font-size: 12px; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
-    .cell { background: #0e1117; border-radius: 8px; padding: 7px; }
-    .cell .k { color: #9aa4b2; font-size: 10px; } .cell .v { font-size: 14px; font-weight: 600; }
-    .reason { color: #c3cad5; font-size: 12px; margin-top: 6px; }
-    .muted { color: #8b95a5; }
-    .pats { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
-    .pat { background: #1c2333; border: 1px solid #2f3b54; border-radius: 99px; padding: 2px 9px; font-size: 11px; color: #8ab4ff; }
-    .variants { margin-top: 12px; border-top: 1px solid #232a38; padding-top: 10px; }
-    .variants h4 { font-size: 10px; letter-spacing: .05em; text-transform: uppercase;
-      color: #9aa4b2; margin: 0 0 7px; font-weight: 600; }
-    .vtbl { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .vtbl th { text-align: left; color: #6b7280; font-weight: 500; font-size: 10px;
-      text-transform: uppercase; letter-spacing: .04em; padding: 0 8px 5px 0; }
-    .vtbl td { padding: 4px 8px 4px 0; color: #c3cad5; font-variant-numeric: tabular-nums; }
-    .vtbl tr.active td { color: #fff; font-weight: 600; }
-    .vtbl tr.active td:first-child::after { content: ' ← live'; color: #4ade80; font-weight: 500; font-size: 10px; }
-    .err { color: #f87171; font-size: 13px; margin-bottom: 10px; min-height: 18px; }
-    .timing { font-size: 12px; margin: 4px 0 2px; display: flex; gap: 8px; align-items: center; }
-    .integ { font-size: 12px; margin: 8px 0; padding: 9px 11px; border-radius: 8px; line-height: 1.45; }
-    .integ.critical { background: #3a1212; border: 1px solid #7f1d1d; color: #fca5a5; }
-    .integ.warning  { background: #3a2c08; border: 1px solid #78560a; color: #fcd34d; }
-    .integ.okstate  { background: #0f2a1c; border: 1px solid #14532d; color: #6ee7b7; }
-    .integ.okstate b { color: #4ade80; }
-    .integ span { display: block; font-size: 11px; margin-top: 2px; }
-    .integ b { display: block; margin-bottom: 3px; color: #fff; font-size: 12.5px; }
-    .integ ul { margin: 4px 0 0; padding-left: 16px; }
-    .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; text-transform: uppercase; letter-spacing: .03em; }
-    .b-fresh { background: #14532d; color: #4ade80; }
-    .b-aging { background: #422006; color: #fbbf24; }
-    .b-late  { background: #3a1212; color: #f87171; }
-    .b-expired { background: #262b36; color: #9aa4b2; }
-    .b-won { background: #14532d; color: #4ade80; }
-    .b-lost { background: #3a1212; color: #f87171; }
-    .b-pending { background: #1c2333; color: #8ab4ff; }
-    .b-untracked { background: #262b36; color: #9aa4b2; }
-    .otable { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .otable th { text-align: left; color: #6b7280; font-weight: 500; font-size: 10px; text-transform: uppercase; padding: 3px 6px; }
-    .otable td { padding: 4px 6px; border-top: 1px solid #1c2333; }
-    .verdict { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
-    .vbadge { font-size: 16px; font-weight: 800; padding: 6px 14px; border-radius: 8px; letter-spacing: .02em; }
-    .v-high { background: #14532d; color: #4ade80; }
-    .v-moderate { background: #422006; color: #fbbf24; }
-    .v-low { background: #3a1212; color: #fca5a5; }
-    .v-weak, .v-noSetup { background: #262b36; color: #9aa4b2; }
-    .vscore { font-size: 20px; font-weight: 700; }
-    .vmeter { flex: 1; min-width: 120px; height: 8px; background: #0e1117; border-radius: 99px; overflow: hidden; }
-    .vmeter > span { display: block; height: 100%; }
-    .checklist { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
-    @media (max-width: 720px) { .checklist { grid-template-columns: 1fr; } }
-    .checklist li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 3px 0; }
-    .checklist .mark { font-weight: 800; width: 16px; }
-    .checklist .pass .mark { color: #4ade80; } .checklist .fail .mark { color: #ef4444; }
-    .checklist .lbl { color: #e6e6e6; } .checklist .det { color: #6b7280; font-size: 11px; margin-left: auto; }
-    .hidden { display: none; }
-    .foot { color: #6b7280; font-size: 11px; margin-top: 20px; }
+    body { margin:0; padding:24px; background:#0e1117; color:#e6e6e6;
+           font:15px/1.55 -apple-system,'Segoe UI',sans-serif; }
+    .wrap { max-width:820px; margin:0 auto; }
+    h1 { font-size:21px; margin:0 0 3px; display:flex; gap:8px; align-items:center; }
+    h1 .logo { color:#8ab4ff; }
+    .sub { color:#8b95a5; font-size:13px; margin-bottom:20px; }
+
+    .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+    input, select, button { background:#1c2333; color:#e6e6e6; border:1px solid #2f3b54;
+      border-radius:9px; padding:11px 13px; font-size:14px; }
+    #symbol { flex:1; min-width:150px; text-transform:uppercase; font-weight:600; }
+    button { cursor:pointer; font-weight:600; }
+    #go { background:#2563eb; border-color:#2563eb; padding:11px 24px; }
+    #go:hover { background:#1d4ed8; }
+    #go:disabled { opacity:.5; cursor:default; }
+    .quick { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:18px; }
+    .quick button { background:#131a26; border-color:#242c3a; font-size:12px;
+                    font-weight:500; padding:6px 12px; }
+    .quick button:hover { border-color:#3a4a6a; }
+
+    .card { background:#131a26; border:1px solid #242c3a; border-radius:14px;
+            padding:20px; margin-bottom:14px; }
+    .head { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+    .side { font-size:38px; font-weight:800; letter-spacing:-.02em; line-height:1; }
+    .BUY{color:#22c55e} .SELL{color:#ef4444} .HOLD,.ERROR{color:#eab308}
+    .conf { color:#8b95a5; font-size:13px; }
+    .tag { font-size:10px; font-weight:700; padding:3px 9px; border-radius:99px;
+           background:#1c2333; color:#8ab4ff; text-transform:uppercase; letter-spacing:.04em; }
+
+    .levels { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:16px 0; }
+    @media (max-width:600px){ .levels{grid-template-columns:repeat(2,1fr)} }
+    .lv { background:#0e1117; border-radius:10px; padding:11px 12px; }
+    .lv .k { color:#6b7280; font-size:10px; text-transform:uppercase; letter-spacing:.04em; }
+    .lv .v { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:2px; }
+    .lv.t .v{color:#4ade80} .lv.s .v{color:#f87171}
+
+    .reason { color:#c3cad5; font-size:13.5px; margin-top:4px; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+    .chip { background:#1c2333; border:1px solid #2f3b54; border-radius:99px;
+            padding:3px 11px; font-size:11px; color:#8ab4ff; }
+    .meta { color:#6b7280; font-size:11px; margin-top:14px;
+            border-top:1px solid #242c3a; padding-top:10px; }
+    .err { color:#f87171; font-size:13px; min-height:20px; margin-bottom:8px; }
+    .hidden { display:none; }
+    canvas { width:100%; height:auto; display:block; border-radius:10px; }
+    .hist { font-size:12px; }
+    .hist div { display:flex; gap:10px; padding:5px 0; border-top:1px solid #1c2333; }
+    .hist .s { min-width:44px; font-weight:700; }
+    h2 { font-size:11px; color:#8b95a5; margin:0 0 10px;
+         text-transform:uppercase; letter-spacing:.05em; }
+    .foot { color:#5b6472; font-size:11px; margin-top:22px; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1><span class="logo">◆</span> Tiyaa.ai — Live Charts</h1>
-    <div class="sub">First-party live candlestick charts. Crypto from Binance, stocks from Yahoo — no third-party site needed.
-      Rule-based signals from live data.</div>
+    <h1><span class="logo">◆</span> Tiyaa.ai</h1>
+    <div class="sub">Live trading signals from chart data. Crypto via Binance, everything else via Yahoo.</div>
 
-    <div class="controls">
-      <input id="symbol" value="BTC-USD" spellcheck="false" placeholder="BTC-USD, AAPL…">
+    <div class="bar">
+      <input id="symbol" value="BTCUSD" spellcheck="false" placeholder="BTCUSD, XAUUSD, NIFTY…">
       <select id="tf">
-        <option value="5m">5m</option><option value="15m">15m</option>
-        <option value="1h" selected>1h</option><option value="1d">1d</option>
+        <option value="15m">15m</option>
+        <option value="1h" selected>1h</option>
+        <option value="4h">4h</option>
+        <option value="1d">1d</option>
       </select>
-      <button id="go">Load chart</button>
-      <button id="diag" title="Run a full system self-test">🩺 System check</button>
-      <a href="/strategy.html" style="text-decoration:none"><button type="button"
-        title="Compose and backtest rules, net of trading cost">🧪 Strategy builder</button></a>
-      <label style="font-size:12px;color:#9aa4b2;display:flex;gap:5px;align-items:center;">
-        <input type="checkbox" id="auto" checked style="width:auto;"> auto-refresh
-      </label>
+      <select id="engine" title="Which engine calls the direction">
+        <option value="rules">Rules engine</option>
+        <option value="llm">AI engine</option>
+      </select>
+      <button id="go">Get signal</button>
     </div>
     <div class="quick" id="quick"></div>
 
-    <div class="card hidden" id="diagBox" style="margin-bottom:14px;">
-      <h2>System check <span class="muted" style="text-transform:none;font-size:11px;">— bug &amp; health monitor</span></h2>
-      <div id="diagBody" class="muted" style="font-size:12px;">Running…</div>
-    </div>
-
-    <!-- Signal bug monitor: validates the watchlist signals are internally
-         sound. Finds BUGS, not profits — a clean row is not a good trade. -->
-    <div class="card" id="monitorBox" style="margin-bottom:14px;">
-      <h2>Signal bug monitor
-        <span class="muted" style="text-transform:none;font-size:11px;">— BTC · ETHUSD · XAUUSD · NIFTY</span>
-        <button id="monRefresh" style="float:right;font-size:11px;padding:2px 8px;">Re-check</button>
-      </h2>
-      <div id="monHead" class="muted" style="font-size:12px;margin-bottom:8px;">Checking…</div>
-      <div id="monBody"></div>
-      <div class="muted" style="font-size:10px;margin-top:8px;border-top:1px solid #2a2f3a;padding-top:6px;">
-        Verifies each signal is built from closed, current candles with valid geometry,
-        honest R:R and a matching checklist. It cannot tell you whether a trade will win.
-      </div>
-    </div>
-
     <div class="err" id="err"></div>
 
-    <div class="chartbox">
-      <div class="chart-head">
-        <span class="chart-title" id="chartTitle">–</span>
-        <span class="src" id="src"></span>
+    <div class="card hidden" id="out">
+      <div class="head">
+        <span class="side" id="side">–</span>
+        <span class="conf" id="conf"></span>
+        <span style="flex:1"></span>
+        <span class="tag" id="eng"></span>
       </div>
-      <canvas id="chart" width="1600" height="640"></canvas>
-    </div>
-
-    <!-- Trade confirmation checklist (decision support, not advice) -->
-    <!-- Trend setup: every trend read the engine computes, shown together.
-         The checklist uses only the MA cross; the rest were invisible. -->
-    <div class="card" id="trendBox" style="margin-bottom:14px;">
-      <h2>Trend setup <span class="muted" style="text-transform:none;font-size:11px;">— what every read says, before you act</span></h2>
-      <div id="trendBody" class="muted" style="font-size:12px;">Load a chart to read the trend.</div>
-    </div>
-
-    <div class="card" id="confirmBox" style="margin-bottom:14px;">
-      <h2>Trade confirmation checklist <span class="muted" style="text-transform:none;font-size:11px;">— you decide, not the app</span></h2>
-      <div id="confirmBody" class="muted" style="font-size:12px;">Load a chart to run the checklist.</div>
-    </div>
-
-    <div class="cols">
-      <div class="card">
-        <h2>Rule-based signal (live data)</h2>
-        <div class="sig"><span class="side" id="rSide">…</span><span class="conf" id="rConf"></span></div>
-        <div id="rIntegrity" class="integ hidden"></div>
-        <div id="rTiming" class="timing"></div>
-        <div class="grid">
-          <div class="cell"><div class="k">Entry</div><div class="v" id="rEntry">–</div></div>
-          <div class="cell"><div class="k">Target</div><div class="v" id="rTarget">–</div></div>
-          <div class="cell"><div class="k">Stop</div><div class="v" id="rStop">–</div></div>
-          <div class="cell"><div class="k">RSI</div><div class="v" id="rRsi">–</div></div>
-          <div class="cell"><div class="k">R:R · exits</div><div class="v" id="rRR">–</div></div>
-        </div>
-        <div class="reason" id="rReason"></div>
-        <div class="pats" id="rPats"></div>
-        <div id="rRisk" class="variants hidden"></div>
+      <div class="reason" id="reason"></div>
+      <div class="levels">
+        <div class="lv"><div class="k">Entry</div><div class="v" id="entry">–</div></div>
+        <div class="lv t"><div class="k">Target</div><div class="v" id="target">–</div></div>
+        <div class="lv s"><div class="k">Stop loss</div><div class="v" id="stop">–</div></div>
+        <div class="lv"><div class="k">Risk : reward</div><div class="v" id="rr">–</div></div>
       </div>
-
-          <div class="reason" id="vReason"></div>
-          <div class="reason muted" id="vCaveats"></div>
-          <div class="pats" id="vPats"></div>
-          <div class="reason muted" id="vMeta" style="font-size:10px;"></div>
-        </div>
-      </div>
+      <div class="chips" id="chips"></div>
+      <div class="meta" id="meta"></div>
     </div>
 
-    <!-- Signal history with outcomes (Won / Lost / Expired) -->
-    <div class="card" id="outcomesBox" style="margin-top:14px;">
-      <h2>Signal history &amp; outcomes <span class="muted" style="text-transform:none;font-size:11px;">— tracked to target / stop / expiry</span></h2>
-      <div id="outcomesList" class="muted" style="font-size:12px;">No tracked signals yet — load a chart to generate one.</div>
+    <div class="card hidden" id="chartCard">
+      <h2 id="chartTitle">Chart</h2>
+      <canvas id="chart" width="1600" height="560"></canvas>
     </div>
 
-    <!-- Provider comparison (Gemini vs Groq on the same chart) -->
+    <div class="card hidden" id="histCard">
+      <h2>Recent signals</h2>
+      <div class="hist" id="hist"></div>
+    </div>
 
     <div class="foot">
-      Educational tool only — not financial advice. Signals are technical analysis, not predictions.
+      Rule-based and AI technical analysis on live market data. Educational tool — not financial
+      advice, and not a prediction. You decide whether to trade.
     </div>
   </div>
 
-  <script>
-    const $ = (id) => document.getElementById(id);
-    const fmt = (v) => v == null ? '–' : (+v >= 1000 ? (+v).toFixed(2) : (+v).toPrecision(5));
-    let candles = [], lastSource = '', refreshTimer = null;
+<script>
+const $ = (id) => document.getElementById(id);
+const QUICK = ['BTCUSD','ETHUSD','XAUUSD','SOLUSD','NIFTY','BANKNIFTY','AAPL','TSLA'];
 
-    // XAUUSD (spot gold) — not GC=F, whose futures premium puts every level
-    // ~1.5% away from what a spot chart shows.
-    const QUICK = ['BTC-USD', 'ETH-USD', 'SOL-USD', 'AAPL', 'TSLA', 'NVDA', 'XAUUSD'];
-    $('quick').innerHTML = '';
-    for (const s of QUICK) {
-      const b = document.createElement('button');
-      b.textContent = s;
-      b.onclick = () => { $('symbol').value = s; load(); };
-      $('quick').appendChild(b);
-    }
+const fmt = (v) => v == null ? '–'
+  : (Math.abs(+v) >= 1000 ? (+v).toLocaleString(undefined,{maximumFractionDigits:2})
+                          : String(+(+v).toPrecision(6)));
 
-    function setErr(m) { $('err').textContent = m || ''; }
+async function getSignal() {
+  const btn = $('go'), symbol = $('symbol').value.trim().toUpperCase();
+  if (!symbol) return;
+  btn.disabled = true; btn.textContent = 'Analysing…';
+  $('err').textContent = '';
+  try {
+    const res = await fetch('/api/v1/analysis/analyze-chart', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol, timeframe: $('tf').value, engine: $('engine').value }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.details || body.error || `HTTP ${res.status}`);
+    render(body.data);
+    drawChart(symbol, $('tf').value);
+    loadHistory(symbol);
+  } catch (e) {
+    $('err').textContent = e.message;
+    $('out').classList.add('hidden');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Get signal';
+  }
+}
 
-    // ---- Candlestick renderer (canvas) ----
-    function drawChart() {
-      const cv = $('chart'), ctx = cv.getContext('2d');
-      const W = cv.width, H = cv.height, padL = 12, padR = 90, padT = 14, padB = 26;
-      ctx.fillStyle = '#0e1117'; ctx.fillRect(0, 0, W, H);
-      if (!candles.length) return;
+function render(s) {
+  $('out').classList.remove('hidden');
+  $('side').textContent = s.signal;
+  $('side').className = 'side ' + s.signal;
+  $('conf').textContent = `${s.confidence}% confidence · ${s.symbol} ${s.timeframe}`;
+  $('eng').textContent = s.engine === 'llm' ? 'AI engine' : 'rules engine';
+  $('reason').textContent = s.reason || '';
+  $('entry').textContent  = fmt(s.entry_price);
+  $('target').textContent = fmt(s.target_price);
+  $('stop').textContent   = fmt(s.stop_loss);
+  $('rr').textContent     = s.risk_reward_ratio != null ? s.risk_reward_ratio : '–';
 
-      const lows = candles.map(c => c.low), highs = candles.map(c => c.high);
-      let min = Math.min(...lows), max = Math.max(...highs);
-      const pad = (max - min) * 0.08 || 1; min -= pad; max += pad;
-      const plotW = W - padL - padR, plotH = H - padT - padB;
-      const x = i => padL + (i + 0.5) * (plotW / candles.length);
-      const y = p => padT + (max - p) / (max - min) * plotH;
-      const cw = Math.max(1, (plotW / candles.length) * 0.6);
+  // The AI engine returns key_factors; the rules engine returns patterns. Show
+  // whichever exists rather than leaving an empty row.
+  const chips = s.key_factors?.length ? s.key_factors
+              : [...new Set(s.patterns_detected || [])];
+  $('chips').innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join('');
 
-      // gridlines + price labels
-      ctx.strokeStyle = '#1c2333'; ctx.fillStyle = '#6b7280';
-      ctx.font = '18px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
-      for (let g = 0; g <= 4; g++) {
-        const p = max - (g / 4) * (max - min), yy = y(p);
-        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
-        ctx.fillText(fmt(p), W - padR + 6, yy);
-      }
-      // candles
-      for (let i = 0; i < candles.length; i++) {
-        const c = candles[i], up = c.close >= c.open;
-        ctx.strokeStyle = ctx.fillStyle = up ? '#26a69a' : '#ef5350';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x(i), y(c.high)); ctx.lineTo(x(i), y(c.low)); ctx.stroke();
-        const yo = y(c.open), yc = y(c.close);
-        ctx.fillRect(x(i) - cw / 2, Math.min(yo, yc), cw, Math.max(1, Math.abs(yc - yo)));
-      }
-      // last price line
-      const last = candles.at(-1).close;
-      ctx.strokeStyle = '#8ab4ff'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(padL, y(last)); ctx.lineTo(W - padR, y(last)); ctx.stroke();
-      ctx.setLineDash([]);
-    }
+  const bits = [];
+  if (s.freshness) bits.push(`${s.freshness}${s.bars_left != null ? ` · ${s.bars_left} bars left` : ''}`);
+  if (s.candles_analyzed) bits.push(`${s.candles_analyzed} candles`);
+  if (s.model_version) bits.push(s.model_version);
+  bits.push(new Date().toLocaleTimeString());
+  $('meta').textContent = bits.join('  ·  ');
+}
 
-    async function load() {
-      const symbol = $('symbol').value.trim().toUpperCase();
-      const tf = $('tf').value;
-      if (!symbol) return;
-      setErr('');
-      $('chartTitle').textContent = `${symbol} · ${tf}`;
-      try {
-        const res = await fetch(`/api/v1/market-data/${encodeURIComponent(symbol)}?timeframe=${tf}&limit=150`);
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.details || body.error);
-        candles = body.data;
-        lastSource = body.source || 'yahoo';
-        $('src').innerHTML = `${candles.length} candles · <span class="live">● ${lastSource === 'binance' ? 'Binance live' : 'Yahoo'}</span>`;
-        drawChart();
-        loadRules(symbol, tf);
-      } catch (e) {
-        setErr('Chart load failed: ' + e.message);
-      }
-    }
+async function loadHistory(symbol) {
+  try {
+    const r = await (await fetch(`/api/v1/signals/${encodeURIComponent(symbol)}?limit=8`)).json();
+    const rows = r.data || [];
+    if (!rows.length) { $('histCard').classList.add('hidden'); return; }
+    $('histCard').classList.remove('hidden');
+    $('hist').innerHTML = rows.map(x =>
+      `<div><span class="s ${x.signal_type}">${x.signal_type}</span>`
+      + `<span>${fmt(x.entry_price)}</span>`
+      + `<span style="color:#6b7280">${x.confidence ?? '–'}%</span>`
+      + `<span style="color:#6b7280;margin-left:auto">${(x.created_at||'').replace('T',' ').slice(5,16)}</span></div>`
+    ).join('');
+  } catch { $('histCard').classList.add('hidden'); }
+}
 
-    async function loadRules(symbol, tf) {
-      try {
-        const res = await fetch('/api/v1/analysis/analyze-chart', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol, timeframe: tf }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.details || body.error);
-        const s = body.data;
-        $('rSide').textContent = s.signal; $('rSide').className = 'side ' + s.signal;
-        $('rConf').textContent = `${s.confidence}% · ${s.candles_analyzed} candles`;
-        $('rEntry').textContent = fmt(s.entry_price); $('rTarget').textContent = fmt(s.target_price);
-        $('rStop').textContent = fmt(s.stop_loss); $('rRsi').textContent = s.indicators?.rsi ?? '–';
-        // Name the active exit profile on the signal itself — otherwise the only
-        // way to tell which exits produced these levels is to divide them.
-        $('rRR').textContent = s.risk_reward_ratio != null
-          ? `${s.risk_reward_ratio}  ·  ${s.exit_profile || '?'}` : '–';
-        renderRisk(s);
-        $('rReason').textContent = s.reason || '';
-        $('rPats').innerHTML = '';
-        for (const p of [...new Set(s.patterns_detected || [])]) {
-          const c = document.createElement('span'); c.className = 'pat'; c.textContent = p; $('rPats').appendChild(c);
-        }
-        renderTiming(s);
-        renderIntegrity(s.integrity);
-        renderTrend(s.trend_panel);
-        renderConfirmation(s.confirmation);
-        loadOutcomes(symbol, tf);
-      } catch (e) { $('rReason').textContent = 'rules error: ' + e.message; }
-    }
+async function drawChart(symbol, tf) {
+  try {
+    const r = await (await fetch(
+      `/api/v1/market-data/${encodeURIComponent(symbol)}?timeframe=${tf}&limit=120`)).json();
+    const c = r.data || [];
+    if (!c.length) return;
+    $('chartCard').classList.remove('hidden');
+    $('chartTitle').textContent = `${symbol} · ${tf} · ${c.length} candles`;
+    const cv = $('chart'), ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height, pad = 40;
+    ctx.clearRect(0, 0, W, H);
+    const hi = Math.max(...c.map(x => x.high)), lo = Math.min(...c.map(x => x.low));
+    const y = (v) => pad + (hi - v) / (hi - lo || 1) * (H - 2 * pad);
+    const bw = (W - 2 * pad) / c.length;
+    c.forEach((k, i) => {
+      const x = pad + i * bw + bw / 2;
+      const up = k.close >= k.open;
+      ctx.strokeStyle = ctx.fillStyle = up ? '#22c55e' : '#ef4444';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y(k.high)); ctx.lineTo(x, y(k.low)); ctx.stroke();
+      const top = y(Math.max(k.open, k.close));
+      ctx.fillRect(x - bw * 0.32, top, Math.max(bw * 0.64, 1),
+                   Math.max(Math.abs(y(k.open) - y(k.close)), 1));
+    });
+    ctx.fillStyle = '#6b7280'; ctx.font = '18px sans-serif';
+    ctx.fillText(hi.toFixed(2), W - pad - 100, pad + 6);
+    ctx.fillText(lo.toFixed(2), W - pad - 100, H - pad);
+  } catch { /* the chart is a nicety; a signal without it is still useful */ }
+}
 
-    const VERDICT = {
-      take: { cls: 'v-high', txt: '🟢 TAKE', bar: '#22c55e', sub: 'conditions align — the kind of setup that historically performed best' },
-      consider: { cls: 'v-moderate', txt: '🟡 CONSIDER', bar: '#eab308', sub: 'mixed — some conditions support, some don’t' },
-      skip: { cls: 'v-weak', txt: '⚪ SKIP', bar: '#6b7280', sub: 'weak — the kind of setup that historically lost' },
-      'no-setup': { cls: 'v-noSetup', txt: 'NO SETUP (HOLD)', bar: '#6b7280', sub: 'engine sees no directional edge' },
-    };
-    // ---- Trend setup ------------------------------------------------------
-    // Shows every trend read together. The consensus count is DESCRIPTIVE: it
-    // measured r = -0.0009 against outcomes, so it must never be styled like a
-    // confidence score. Two reads are inverted on the measured sample and are
-    // marked, so a green tick beside them is not read as a good sign.
-    function renderTrend(t) {
-      const box = $('trendBody');
-      if (!t) { box.textContent = 'No trend data for this signal.'; return; }
-      const ARROW = { up: '▲', down: '▼', unknown: '–' };
-      const COLOR = { up: '#4ade80', down: '#f87171', unknown: '#6b7280' };
-
-      const rows = t.reads.map((r) => {
-        const mark = r.agrees === true ? '<span style="color:#4ade80">agrees</span>'
-                   : r.agrees === false ? '<span style="color:#f87171">against</span>'
-                   : '<span class="muted">–</span>';
-        return `<tr>
-          <td style="color:${COLOR[r.direction]};font-weight:700;white-space:nowrap">${ARROW[r.direction]} ${r.direction.toUpperCase()}</td>
-          <td>${r.label}${r.inverted ? ' <span style="color:#fbbf24;font-size:10px">INVERTED</span>' : ''}
-              <div class="muted" style="font-size:10px">${r.detail}</div></td>
-          <td style="white-space:nowrap">${mark}</td>
-          <td class="muted" style="font-size:10px">${r.edge}</td>
-        </tr>`;
-      }).join('');
-
-      const c = t.consensus;
-      box.innerHTML =
-        `<div style="overflow-x:auto"><table class="vtbl"><thead><tr>
-           <th>reads</th><th>trend read</th><th>vs this signal</th><th>measured</th>
-         </tr></thead><tbody>${rows}</tbody></table></div>`
-        + `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #2a2f3a;font-size:11px">`
-        + `<b>Regime:</b> ${t.regime.state || '–'}${t.regime.adx != null ? ` (ADX ${t.regime.adx})` : ''}`
-        + `<span class="muted"> — ${t.regime.detail || ''}</span></div>`
-        + `<div style="margin-top:6px;font-size:11px">`
-        + `<b>Reads agreeing: ${c.of ? `${c.agree} of ${c.of}` : 'n/a'}</b> `
-        + `<span style="color:#fbbf24">— not a confidence score.</span>`
-        + `<div class="muted" style="font-size:10px;margin-top:2px">${c.note}</div></div>`
-        + (t.disagreement
-            ? `<div style="margin-top:6px;font-size:11px;color:#fbbf24">⚠️ The reads disagree with each other. That is information, not an error — this engine is mean-reverting, so it often trades against the slower reads.</div>`
-            : '');
-    }
-
-    function renderConfirmation(c) {
-      const el = $('confirmBody');
-      if (!c) { el.innerHTML = '<span class="muted">No confirmation available.</span>'; return; }
-      const v = VERDICT[c.verdict] || VERDICT.skip;
-      const items = c.checks.map(chk => `
-        <li class="${chk.pass ? 'pass' : 'fail'}">
-          <span class="mark">${chk.pass ? '✓' : '✕'}</span>
-          <span class="lbl">${chk.label}</span>
-          <span class="det">${chk.det ?? chk.detail}</span>
-        </li>`).join('');
-      el.innerHTML = `
-        <div class="verdict">
-          <span class="vbadge ${v.cls}">${v.txt}</span>
-          <span class="vscore">${c.score}/${c.max} conditions</span>
-          <span class="vmeter"><span style="width:${c.percent}%;background:${v.bar};"></span></span>
-        </div>
-        <div class="muted" style="font-size:11px;margin:2px 0 8px;">${v.sub}</div>
-        <ul class="checklist">${items}</ul>
-        <div class="muted" style="font-size:11px;margin-top:10px;">${c.note}</div>`;
-    }
-
-    const FRESH_LABEL = { fresh: 'Fresh', aging: 'Aging', late: 'Late entry', expired: 'Expired' };
-    function renderIntegrity(ig) {
-      const el = $('rIntegrity');
-      el.classList.remove('hidden');
-      if (!ig) { el.className = 'integ warning'; el.innerHTML = '<b>\u26A0 Integrity monitor did not run</b>'; return; }
-      const bad = ig.issues.filter(i => i.severity !== 'info');
-      if (!bad.length) {
-        // Show a positive result so you can SEE the monitor is running.
-        el.className = 'integ okstate';
-        el.innerHTML = '<b>\u2713 Signal integrity: all checks passed</b>' +
-          '<span style="opacity:.75">Data live \u00b7 indicators valid \u00b7 levels correct \u00b7 timing active</span>';
-        return;
-      }
-      el.className = 'integ ' + ig.status;
-      const head = ig.status === 'critical'
-        ? '\u26A0 Do not act on this signal'
-        : '\u26A0 Signal is usable but degraded';
-      el.innerHTML = `<b>${head}</b><ul>` +
-        bad.map(i => `<li>${i.message}${i.detail ? ` <span style="opacity:.7">(${i.detail})</span>` : ''}</li>`).join('') +
-        '</ul>';
-    }
-
-    function renderTiming(s) {
-      const el = $('rTiming'); el.innerHTML = '';
-      if (!s.freshness || s.freshness === 'untracked') { el.innerHTML = '<span class="muted" style="font-size:11px;">HOLD — no active trade window</span>'; return; }
-      const badge = `<span class="badge b-${s.freshness}">${FRESH_LABEL[s.freshness] || s.freshness}</span>`;
-      const until = s.valid_until_iso ? new Date(s.valid_until_iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-      const left = s.ms_left != null ? `${Math.max(0, Math.round(s.ms_left / 60000))} min (${s.bars_left ?? '?'} bars) left` : '';
-      el.innerHTML = `${badge} <span class="muted">valid until ${until} · ${left}</span>`;
-    }
-
-    async function loadOutcomes(symbol, tf) {
-      try {
-        const r = await (await fetch(`/api/v1/signals/${encodeURIComponent(symbol)}?timeframe=${tf}&limit=12`)).json();
-        const rows = (r.data || []).filter(s => s.signal_type !== 'HOLD');
-        if (!rows.length) { $('outcomesList').innerHTML = '<span class="muted" style="font-size:12px;">No tracked signals yet for this symbol/timeframe.</span>'; return; }
-        const body = rows.map(s => {
-          const t = (s.created_at || '').replace('T', ' ').slice(5, 16);
-          const oc = s.outcome || 'pending';
-          const status = `<span class="badge b-${oc}">${oc}</span>`;
-          const bars = s.resolved_bars != null ? `${s.resolved_bars} bars` : (oc === 'pending' ? `${s.bars_left ?? '?'} left` : '');
-          return `<tr><td>${t}</td><td><span class="${s.signal_type}" style="font-weight:700;">${s.signal_type}</span></td>
-            <td>${s.confidence ?? '–'}%</td><td>${fmt(s.entry_price)}</td><td>${status}</td><td class="muted">${bars}</td></tr>`;
-        }).join('');
-        $('outcomesList').innerHTML = `<table class="otable"><thead><tr>
-          <th>Time</th><th>Signal</th><th>Conf</th><th>Entry</th><th>Outcome</th><th>Bars</th></tr></thead><tbody>${body}</tbody></table>`;
-      } catch { /* leave placeholder */ }
-    }
-
-    function scheduleRefresh() {
-      if (refreshTimer) clearInterval(refreshTimer);
-      if ($('auto').checked) refreshTimer = setInterval(load, 20_000);
-    }
-
-    $('go').onclick = load;
-    async function runDiagnostics() {
-      const btn = $('diag'); btn.disabled = true; btn.textContent = '🩺 Checking…';
-      $('diagBox').classList.remove('hidden');
-      $('diagBody').innerHTML = '<span class="muted">Running system checks and live data-feed probes…</span>';
-      try {
-        const r = await (await fetch('/api/v1/diagnostics')).json();
-        const b = { healthy:['#14532d','#4ade80','HEALTHY'], degraded:['#422006','#fbbf24','DEGRADED'],
-                    action_needed:['#3a1212','#f87171','ACTION NEEDED'] }[r.overall];
-        let h = `<div style="margin-bottom:8px;"><span style="background:${b[0]};color:${b[1]};padding:4px 10px;border-radius:6px;font-weight:800;font-size:12px;">${b[2]}</span>`
-              + `<span class="muted" style="margin-left:10px;">${r.summary.system_checks} system · ${r.summary.signal_probes} data feeds</span></div>`;
-        for (const c of r.checks)
-          h += `<div class="dg"><span>${c.ok?'✅':'❌'}</span><span class="n">${c.name.replace(/_/g,' ')}</span><span class="d">${c.detail}</span></div>`;
-        for (const p of r.probes) {
-          const ic = p.ok && p.status==='ok' ? '✅' : (p.ok ? '⚠️' : '❌');
-          const iss = (p.issues||[]).map(i=>i.message).join(' ');
-          // Always show the probed timeframe. Without it a 1h probe reading BUY
-          // next to a 15m chart reading SELL looks like a contradiction, when
-          // they are simply two different timeframes.
-          h += `<div class="dg"><span>${ic}</span><span class="n">${p.symbol} <span class="muted" style="font-weight:400">${p.timeframe||''}</span></span>`
-             + `<span class="d">${iss || p.label+' — signal '+(p.signal||'?')+(p.timeframe?' on '+p.timeframe:'')}</span></div>`;
-        }
-        h += `<div class="muted" style="font-size:10px;margin-top:8px;">checked ${new Date(r.checked_at).toLocaleTimeString()}</div>`;
-        $('diagBody').innerHTML = h;
-      } catch (e) {
-        $('diagBody').innerHTML = `<span style="color:#f87171">System check failed: ${e.message}</span>`;
-      } finally { btn.disabled=false; btn.textContent='🩺 System check'; }
-    }
-    // Risk / reward magnitudes for this signal, plus position sizing.
-    //
-    // The RATIO is deliberately de-emphasised: exits are fixed ATR multiples so
-    // it reads 2.0 on every signal and carries no information. What changes is
-    // the SIZE of the risk — the same rule gives a 0.2% stop on a quiet bar and
-    // a 1.5% stop on a violent one, and sizing by habit across those two takes
-    // wildly different real risk.
-    //
-    // The risk amount is entered by the user and remembered. This converts it
-    // into a position size; it never suggests what to risk.
-    function renderRisk(s) {
-      const box = $('rRisk');
-      const r = s.risk;
-      if (!r) { box.classList.add('hidden'); return; }
-      box.classList.remove('hidden');
-      const saved = localStorage.getItem('tiyaaRiskAmount') || '';
-      const dirCls = r.direction === 'LONG' ? 'BUY' : 'SELL';
-      box.innerHTML = `<h4>Risk &amp; reward — <span class="${dirCls}">${r.direction}</span> from ${fmt(r.entry)}</h4>`
-        + '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
-        + '<th></th><th>price</th><th>distance</th><th>% of entry</th></tr></thead><tbody>'
-        + `<tr><td style="color:#f87171">RISK — stop</td><td>${fmt(r.stop)}</td>`
-        + `<td>${r.risk_points}</td><td>${r.risk_pct}%</td></tr>`
-        + `<tr><td style="color:#4ade80">REWARD — target</td><td>${fmt(r.target)}</td>`
-        + `<td>${r.reward_points}</td><td>${r.reward_pct}%</td></tr>`
-        + '</tbody></table></div>'
-        + `<div class="muted" style="font-size:11px;margin-top:6px">R:R ${r.risk_reward} `
-        + `(fixed by the exit profile — same on every signal) · volatility ATR ${r.atr_pct}% of price</div>`
-        + '<div style="margin-top:9px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-        + '<label style="font-size:12px;color:#9aa4b2">If I risk</label>'
-        + `<input id="riskAmt" type="number" min="0" step="any" value="${saved}" placeholder="amount"`
-        + ' style="width:110px;padding:5px 8px;font-size:13px">'
-        + '<span id="riskOut" class="muted" style="font-size:12px"></span></div>'
-        + '<div class="muted" style="font-size:10px;margin-top:5px">'
-        + 'You choose the amount — the app never suggests one. Assumes 1 unit of the quoted '
-        + 'instrument; apply your broker\'s lot size or contract multiplier on top.</div>';
-
-      const amt = $('riskAmt'), out = $('riskOut');
-      const calc = () => {
-        const v = parseFloat(amt.value);
-        if (!(v > 0)) { out.textContent = ''; localStorage.removeItem('tiyaaRiskAmount'); return; }
-        localStorage.setItem('tiyaaRiskAmount', amt.value);
-        const units = v / r.risk_points;
-        const gain = units * r.reward_points;
-        const notional = units * r.entry;
-        const mult = notional / v;
-        out.innerHTML = `→ <b>${units.toFixed(units < 1 ? 6 : 3)}</b> units `
-          + `(notional ${notional.toFixed(2)}) · `
-          + `<span style="color:#f87171">lose ${v.toFixed(2)}</span> if stopped, `
-          + `<span style="color:#4ade80">gain ${gain.toFixed(2)}</span> at target`
-          + (mult >= 50
-            ? `<div style="color:#fbbf24;margin-top:4px">⚠ notional is ${Math.round(mult)}x your risk `
-              + `because the stop is only ${r.risk_pct}% away — a gap through it loses more than ${v.toFixed(2)}.</div>`
-            : '');
-      };
-      amt.oninput = calc;
-      calc();
-    }
-
-    // ---- Signal bug monitor -------------------------------------------------
-    // Runs the fixed watchlist and reports whether each signal is internally
-    // sound. A "market closed" row is deliberately NOT a bug — Nifty is shut
-    // most of the week, and flagging that as a defect would train you to ignore
-    // the panel exactly when it has something real to say.
-    const MON_STYLE = {
-      clean:          { icon: '✅', color: '#4ade80', text: 'clean' },
-      degraded:       { icon: '⚠️', color: '#eab308', text: 'degraded' },
-      bug:            { icon: '❌', color: '#f87171', text: 'BUG' },
-      error:          { icon: '❌', color: '#f87171', text: 'ERROR' },
-      'market-closed':{ icon: '🌙', color: '#9aa4b2', text: 'market closed' },
-    };
-
-    async function loadMonitor() {
-      const head = $('monHead'), body = $('monBody'), btn = $('monRefresh');
-      btn.disabled = true; head.textContent = 'Checking…'; body.innerHTML = '';
-      try {
-        const tf = $('tf').value;
-        const r = await (await fetch(`/api/v1/monitor?timeframe=${encodeURIComponent(tf)}`)).json();
-        const bad = r.overall === 'bugs-found';
-        head.innerHTML = `<span style="color:${bad ? '#f87171' : '#4ade80'};font-weight:600">`
-          + `${bad ? '❌ ' : '✅ '}${r.headline}</span>`
-          + `<span class="muted"> · ${r.timeframe} · ${new Date(r.checked_at).toLocaleTimeString()}</span>`;
-
-        body.innerHTML = '<div style="overflow-x:auto"><table class="vtbl"><thead><tr>'
-          + '<th>instrument</th><th>status</th><th>signal</th><th>verdict</th>'
-          + '<th>entry</th><th>R:R</th><th>findings</th></tr></thead><tbody>'
-          + r.instruments.map((i) => {
-              const st = MON_STYLE[i.status] || { icon: '?', color: '#9aa4b2', text: i.status };
-              const notes = [
-                ...(i.bugs || []).map((b) =>
-                  `<div style="color:${b.severity === 'critical' ? '#f87171' : '#eab308'}">`
-                  + `${b.severity === 'critical' ? '❌' : '⚠️'} ${b.message}`
-                  + (b.detail ? ` <span class="muted">(${b.detail})</span>` : '') + '</div>'),
-                // Conditions carry their own icon: a shut market and a ranging
-                // one are different facts, and 🌙 on both reads as "closed".
-                ...(i.market_notes || []).map((m) =>
-                  `<div class="muted">${{trend_coin_flip:'⚖️',contradictory_patterns:'🔀',pattern_opposes_signal:'🔀',trend_lags_price:'📉'}[m.code] || '🌙'} ${m.message}`
-                  + (m.detail ? ` <span style="opacity:.7">(${m.detail})</span>` : '') + '</div>'),
-              ].join('') || '<span class="muted">—</span>';
-              const sigCls = i.signal === 'BUY' ? 'BUY' : i.signal === 'SELL' ? 'SELL' : '';
-              // Show the resolved instrument and the independent price check.
-              // "which instrument am I actually looking at" is the question the
-              // gold bug turned on, so it belongs on the row, not in a log.
-              const vc = i.venue_check;
-              const vcHtml = !vc
-                ? '<div class="muted" style="font-size:10px">no independent reference</div>'
-                : vc.ok === true
-                  ? `<div style="font-size:10px;color:#4ade80">✓ ${vc.diff_pct > 0 ? '+' : ''}${vc.diff_pct}% vs ${vc.reference}</div>`
-                  : vc.ok === false
-                    ? `<div style="font-size:10px;color:#f87171">✗ ${vc.diff_pct > 0 ? '+' : ''}${vc.diff_pct}% vs ${vc.reference}</div>`
-                    : `<div class="muted" style="font-size:10px">reference unavailable</div>`;
-              const map = i.mapping
-                ? `<div class="muted" style="font-size:10px">${i.mapping.requested} → ${i.mapping.resolved}</div>` : '';
-              return `<tr><td><b>${i.label}</b>${map}${vcHtml}</td>`
-                + `<td style="color:${st.color};white-space:nowrap">${st.icon} ${st.text}</td>`
-                + `<td class="${sigCls}">${i.signal ?? '–'}${i.confidence != null ? ` <span class="muted">${i.confidence}%</span>` : ''}</td>`
-                + `<td>${i.verdict ?? '–'}${i.score ? ` <span class="muted">${i.score}</span>` : ''}</td>`
-                + `<td>${i.entry != null ? fmt(i.entry) : '–'}</td>`
-                + `<td>${i.risk_reward ?? '–'}${i.exit_profile ? ` <span class="muted">${i.exit_profile}</span>` : ''}</td>`
-                + `<td style="font-size:11px">${notes}</td></tr>`;
-            }).join('')
-          + '</tbody></table></div>';
-      } catch (e) {
-        head.innerHTML = `<span style="color:#f87171">Monitor failed: ${e.message}</span>`;
-      } finally { btn.disabled = false; }
-    }
-
-    $('monRefresh').onclick = loadMonitor;
-    $('diag').onclick = runDiagnostics;
-    $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && load());
-    $('tf').onchange = () => { load(); loadMonitor(); };
-    $('auto').onchange = scheduleRefresh;
-
-    load();
-    loadMonitor();
-    scheduleRefresh();
-  </script>
+$('quick').innerHTML = QUICK.map(s => `<button data-s="${s}">${s}</button>`).join('');
+$('quick').onclick = (e) => {
+  const s = e.target.dataset.s;
+  if (s) { $('symbol').value = s; getSignal(); }
+};
+$('go').onclick = getSignal;
+$('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && getSignal());
+$('tf').onchange = getSignal;
+$('engine').onchange = getSignal;
+getSignal();
+</script>
 </body>
 </html>

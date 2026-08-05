@@ -12,6 +12,9 @@ router.post('/analyze-chart', async (req, res) => {
     // Treat an absent OR empty timeframe as the default; only a non-empty,
     // unrecognised value is an error.
     const timeframe = (req.body?.timeframe || '1h');
+    // 'rules' (default) or 'llm'. Explicit per request rather than a global
+    // switch — an engine you have to remember to set is one you will forget.
+    const engine = (req.body?.engine || 'rules').toLowerCase();
     if (!symbol) return res.status(400).json({ error: 'symbol is required' });
     // Reject unknown timeframes: silently falling back would label the signal
     // with a timeframe that doesn't match the data, and compute the validity
@@ -25,7 +28,7 @@ router.post('/analyze-chart', async (req, res) => {
 
     const result = Array.isArray(data) && data.length
       ? await analysisService.analyzeRawData(symbol, timeframe, data)
-      : await analysisService.analyzeSymbol(symbol, timeframe, lookbackPeriods);
+      : await analysisService.analyzeSymbol(symbol, timeframe, lookbackPeriods, engine);
 
     res.json({ success: true, data: result, timestamp: new Date().toISOString() });
   } catch (err) {

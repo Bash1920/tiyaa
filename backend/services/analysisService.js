@@ -4,98 +4,69 @@ const { spawn } = require('child_process');
 const path = require('path');
 const db = require('./db');
 const marketData = require('./marketData');
+const timing = require('./signalTiming');
 
 const ML_DIR = path.join(__dirname, '..', '..', 'ml');
 const PYTHON_BIN = process.env.PYTHON_BIN || path.join(ML_DIR, 'venv', 'bin', 'python');
 const SCRIPT = path.join(ML_DIR, 'analyze_chart.py');
 
-function runPythonAnalysis(symbol, timeframe, data) {
+function runPythonAnalysis(symbol, timeframe, data, engine) {
   return new Promise((resolve, reject) => {
     const proc = spawn(PYTHON_BIN, [SCRIPT], { cwd: ML_DIR });
-    let out = '', err = '';
+    let out = '';
+    let err = '';
     const timer = setTimeout(() => {
       proc.kill('SIGKILL');
-      reject(new Error('analysis timed out after 30s'));
-    }, 30_000);
+      reject(new Error('analysis timed out after 60s'));
+    }, 60_000);
 
-    proc.stdout.on('data', (d) => (out += d));
-    proc.stderr.on('data', (d) => (err += d));
+    proc.stdout.on('data', (d) => { out += d; });
+    proc.stderr.on('data', (d) => { err += d; });
     proc.on('error', (e) => { clearTimeout(timer); reject(e); });
     proc.on('close', (code) => {
       clearTimeout(timer);
-      try {
-        resolve(JSON.parse(out.trim()));
-      } catch {
-        reject(new Error(`python exited ${code}: ${err || out || 'no output'}`));
-      }
+      if (code !== 0) return reject(new Error(err.trim() || `analysis exited ${code}`));
+      try { resolve(JSON.parse(out)); }
+      catch { reject(new Error(`unreadable analysis output: ${out.slice(0, 200)}`)); }
     });
-
-    proc.stdin.write(JSON.stringify({ symbol, timeframe, data }));
-    proc.stdin.end();
+    proc.stdin.end(JSON.stringify({ symbol, timeframe, data, engine }));
   });
 }
 
-const timing = require('./signalTiming');
-const { buildConfirmation } = require('./confirmation');
-const { buildRiskProfile } = require('./riskProfile');
-const signalIntegrity = require('./signalIntegrity');
-const { buildTrendPanel } = require('./trendPanel');
-
-// Attach validity window + freshness + confirmation checklist to a
-// just-generated signal so the UI can show timing and the confluence score.
+// How long the levels stay meaningful. Without it a signal from six hours ago
+// looks identical to one printed on this bar.
 function withTiming(result) {
   if (timing.isTrackable(result)) {
-    const v = timing.computeValidity(result.timeframe);
-    Object.assign(result, v);
+    Object.assign(result, timing.computeValidity(result.timeframe));
     const e = timing.enrich({ ...result, signal_type: result.signal }, Date.now());
     result.freshness = e.freshness;
     result.bars_left = e.bars_left;
     result.ms_left = e.ms_left;
     result.valid_until_iso = e.valid_until_iso;
   }
-  result.confirmation = buildConfirmation(result);
-  // Risk/reward magnitudes and the sizing arithmetic. Attached to every
-  // directional signal because the ratio alone (fixed at 2.0 by the exit
-  // profile) says nothing about how much is actually at stake on THIS trade.
-  result.risk = buildRiskProfile(result);
   return result;
 }
 
-async function analyzeSymbol(symbol, timeframe = '5m', lookback = 200) {
+async function analyzeSymbol(symbol, timeframe = '1h', lookback = 200, engine = 'rules') {
   const candles = await marketData.fetchCandles(symbol, timeframe, lookback);
   if (candles.length < 20) throw new Error(`insufficient data: ${candles.length} candles`);
-  const result = await runPythonAnalysis(symbol, timeframe, candles);
-  // Store under one canonical name per instrument so the record, the
-  // per-candle dedupe and history lookups all see a single BTC, not six.
-  // result.symbol keeps whatever the user typed, for display.
-  // withTiming FIRST: it attaches the confirmation checklist, and the store
-  // persists the verdict. Storing before it ran wrote a null verdict on every
-  // row, which is exactly the gap that made the gate unmeasurable.
-  withTiming(result);
+
+  const result = withTiming(await runPythonAnalysis(symbol, timeframe, candles, engine));
+
+  // Store under one canonical name per instrument so history shows a single BTC
+  // rather than one row per spelling of it.
   try {
     db.storeSignal({ ...result, symbol: marketData.canonicalSymbol(symbol) });
-  } catch (e) { console.error('signal store failed:', e.message); }
-  // Self-check the finished signal. Observation only — never alters the signal.
-  const resolved = marketData.resolveSymbol(symbol);
-  const source = marketData.isCrypto(resolved) ? 'binance' : 'yahoo';
-  result.integrity = signalIntegrity.checkSignal(result, candles, source, resolved);
-  // Every trend read the engine computed, gathered for display. Observation
-  // only — buildTrendPanel never touches the signal or the verdict.
-  result.trend_panel = buildTrendPanel(result, candles);
-  if (!result.integrity.ok) {
-    console.error(`INTEGRITY [${symbol} ${timeframe}]`,
-      result.integrity.issues.filter((i) => i.severity === 'critical').map((i) => i.code).join(','));
+  } catch (e) {
+    console.error('signal store failed:', e.message);
   }
   return result;
 }
 
-// Analyze caller-provided candles (e.g. extracted by the extension) without fetching.
+// Analyse caller-supplied candles without fetching.
 async function analyzeRawData(symbol, timeframe, data) {
-  const result = await runPythonAnalysis(symbol, timeframe, data);
-  withTiming(result); // must precede the store — it attaches the verdict
+  const result = withTiming(await runPythonAnalysis(symbol, timeframe, data));
   try { db.storeSignal(result); } catch (e) { console.error('signal store failed:', e.message); }
-  result.integrity = signalIntegrity.checkSignal(result, data, 'caller');
-  result.trend_panel = buildTrendPanel(result, data);
   return result;
 }
 
