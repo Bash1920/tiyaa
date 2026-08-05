@@ -11,6 +11,7 @@
     refreshTimer: null,
     collapsed: false,
     settings: { refreshSec: 30 },
+    engine: 'rules',
   };
 
   // Chrome idles out the MV3 service worker after ~30s, and this panel refreshes
@@ -109,14 +110,6 @@
         .row { display:flex; justify-content:space-between; margin:2px 0; }
         .row .k { color:#9aa4b2; }
         .reason { margin-top:6px; color:#c3cad5; font-size:11px; }
-        .trend { margin-top:7px; border-top:1px solid #2a2f3a; padding-top:6px; }
-        .trend .th { color:#6b7280; font-size:9px; letter-spacing:.05em;
-                     text-transform:uppercase; margin-bottom:3px; }
-        .trend .tr { display:flex; gap:6px; align-items:baseline; font-size:10px; padding:1px 0; }
-        .trend .tr .a { width:34px; font-weight:700; }
-        .trend .tr .l { flex:1; color:#c3cad5; }
-        .trend .tr .v { color:#6b7280; font-size:9px; }
-        .trend .tally { margin-top:4px; font-size:9px; color:#8b95a5; }
         .pats { margin-top:6px; display:flex; flex-wrap:wrap; gap:4px; }
         .pat { background:#1c2333; border:1px solid #2f3b54; border-radius:99px;
                padding:1px 8px; font-size:10px; color:#8ab4ff; }
@@ -147,7 +140,6 @@
           <div class="row"><span class="k">Stop</span><span id="stop">–</span></div>
           <div class="row"><span class="k">RSI</span><span id="rsi">–</span></div>
           <div class="row"><span class="k">R:R · exits</span><span id="rr">–</span></div>
-          <div class="trend" id="trend"></div>
           <div class="reason" id="reason"></div>
           <div class="pats" id="pats"></div>
         </div>
@@ -157,7 +149,7 @@
         </div>
       </div>`;
 
-    for (const id of ['dot','sym','tf','refresh','toggle','close','body','err','side','conf','entry','target','stop','rsi','reason','pats','ts','drag','trend']) {
+    for (const id of ['dot','sym','tf','refresh','toggle','close','body','err','side','conf','entry','target','stop','rsi','reason','pats','ts','drag']) {
       els[id] = shadow.getElementById(id);
     }
 
@@ -216,31 +208,6 @@
       els.rr.textContent = sig.risk_reward_ratio != null
         ? `${sig.risk_reward_ratio} · ${sig.exit_profile || '?'}` : '–';
     }
-    // Trend setup — every read the engine computed, not just the MA cross the
-    // checklist uses. The tally is shown WITHOUT a confidence framing: measured
-    // across 3047 signals it has no relationship to the outcome (r = -0.0009),
-    // so styling it as a score would invent certainty the data denies.
-    if (els.trend) {
-      const t = sig.trend_panel;
-      if (!t || !t.reads) {
-        els.trend.innerHTML = '';
-      } else {
-        const AR = { up: '▲', down: '▼', unknown: '–' };
-        const CO = { up: '#22c55e', down: '#ef4444', unknown: '#6b7280' };
-        els.trend.innerHTML = '<div class="th">Trend setup</div>'
-          + t.reads.map((r) => {
-              const vs = r.agrees === true ? '<span style="color:#22c55e">agrees</span>'
-                       : r.agrees === false ? '<span style="color:#ef4444">against</span>' : '';
-              return `<div class="tr"><span class="a" style="color:${CO[r.direction]}">`
-                + `${AR[r.direction]} ${r.direction === 'unknown' ? '' : r.direction}</span>`
-                + `<span class="l">${r.label.replace(/ \(.*\)/, '')}`
-                + `${r.inverted ? ' <span style="color:#fbbf24">inv</span>' : ''}</span>`
-                + `<span class="v">${vs}</span></div>`;
-            }).join('')
-          + `<div class="tally">${t.regime.state ? `regime: ${t.regime.state}` : ''}`
-          + `${t.consensus.of ? ` · ${t.consensus.agree}/${t.consensus.of} agree — not a confidence score` : ''}</div>`;
-      }
-    }
     els.reason.textContent = sig.reason || '';
     els.pats.innerHTML = '';
     for (const p of sig.patterns_detected || []) {
@@ -268,7 +235,9 @@
     }
     if (manual) els.side.textContent = '…';
     try {
-      const res = await sendToWorker({ action: 'analyze', symbol, timeframe: state.timeframe });
+      const res = await sendToWorker({
+        action: 'analyze', symbol, timeframe: state.timeframe, engine: state.engine,
+      });
       if (!res?.ok) throw new Error(res?.error || 'no response from backend');
       render(res.data);
     } catch (e) {
