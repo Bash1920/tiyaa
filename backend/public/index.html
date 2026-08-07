@@ -75,6 +75,7 @@
       <select id="engine" title="Which engine calls the direction">
         <option value="rules">Rules engine</option>
         <option value="llm">AI engine</option>
+        <option value="crt">CRT + TBS</option>
       </select>
       <button id="go">Get signal</button>
     </div>
@@ -152,7 +153,7 @@ function render(s) {
   $('side').textContent = s.signal;
   $('side').className = 'side ' + s.signal;
   $('conf').textContent = `${s.confidence}% confidence · ${s.symbol} ${s.timeframe}`;
-  $('eng').textContent = s.engine === 'llm' ? 'AI engine' : 'rules engine';
+  $('eng').textContent = { llm: 'AI engine', crt: 'CRT + TBS' }[s.engine] || 'rules engine';
   $('reason').textContent = s.reason || '';
   $('entry').textContent  = fmt(s.entry_price);
   $('target').textContent = fmt(s.target_price);

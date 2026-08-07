@@ -317,6 +317,10 @@ def main():
         df = build_dataframe(data)
         if len(df) < 20:
             result = {"signal": "HOLD", "confidence": 0, "reason": "Insufficient data (<20 candles)"}
+        elif engine == "crt":
+            import crt_signal
+            df = indicators.add_all(df)
+            result = crt_signal.analyse(df, symbol, timeframe)
         elif engine == "llm":
             import llm_signal
             df = indicators.add_all(df)
