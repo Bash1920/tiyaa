@@ -75,9 +75,8 @@ function render(s) {
   $('stop').textContent = fmt(s.stop_loss);
   $('rr').textContent = s.risk_reward_ratio != null ? s.risk_reward_ratio : '–';
 
-  // The AI engine returns key_factors, the rules engine returns patterns.
-  const chips = s.key_factors?.length ? s.key_factors
-              : [...new Set(s.patterns_detected || [])];
+  // Both live engines supply key_factors.
+  const chips = s.key_factors || [];
   $('chips').innerHTML = chips.map((c) => `<span class="chip">${c}</span>`).join('');
 
   const bits = [];

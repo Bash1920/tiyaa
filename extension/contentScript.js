@@ -210,7 +210,7 @@
     }
     els.reason.textContent = sig.reason || '';
     els.pats.innerHTML = '';
-    for (const p of sig.patterns_detected || []) {
+    for (const p of sig.key_factors || []) {
       const chip = document.createElement('span');
       chip.className = 'pat';
       chip.textContent = p;
