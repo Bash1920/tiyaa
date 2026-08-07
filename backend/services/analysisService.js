@@ -25,7 +25,17 @@ function runPythonAnalysis(symbol, timeframe, data, engine) {
     proc.on('error', (e) => { clearTimeout(timer); reject(e); });
     proc.on('close', (code) => {
       clearTimeout(timer);
-      if (code !== 0) return reject(new Error(err.trim() || `analysis exited ${code}`));
+      if (code !== 0) {
+        // The engine writes a JSON {signal:"ERROR", reason} to STDOUT and then
+        // exits 1. Reading only stderr threw away the one useful sentence and
+        // surfaced "analysis exited 1" — which says nothing about what failed.
+        let detail = err.trim();
+        try {
+          const parsed = JSON.parse(out);
+          if (parsed?.reason) detail = parsed.reason;
+        } catch { /* not JSON — fall back to stderr */ }
+        return reject(new Error(detail || `analysis exited ${code}`));
+      }
       try { resolve(JSON.parse(out)); }
       catch { reject(new Error(`unreadable analysis output: ${out.slice(0, 200)}`)); }
     });
@@ -47,7 +57,7 @@ function withTiming(result) {
   return result;
 }
 
-async function analyzeSymbol(symbol, timeframe = '1h', lookback = 200, engine = 'rules') {
+async function analyzeSymbol(symbol, timeframe = '1h', lookback = 200, engine = 'crt') {
   const candles = await marketData.fetchCandles(symbol, timeframe, lookback);
   if (candles.length < 20) throw new Error(`insufficient data: ${candles.length} candles`);
 

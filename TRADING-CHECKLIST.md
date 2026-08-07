@@ -1,10 +1,30 @@
 # Instrument / timeframe / engine — measured checklist
 
+> **The rules engine was REMOVED on 8 Aug 2026.** The table below is what it
+> measured before deletion: 18 instrument x timeframe pairs, ~13,500 signals,
+> not one positive after cost. It is kept as the evidence for that decision and
+> because the COST column still governs every engine — fees are a property of
+> the instrument and timeframe, not of the strategy.
+>
+> Live engines are now **CRT + TBS** (default) and **AI**. CRT measured:
+>
+> | pairing | n | win | net of cost |
+> |---|---|---|---|
+> | 15m entries / 1h range | 299 | 40.5% | -0.791R |
+> | 1h entries / 4h range | 286 | 44.4% | -0.346R |
+> | **4h entries / 1D range** | 184 | 44.0% | **+0.095R** (OOS +0.243R) |
+>
+> CRT wins roughly twice as often as the rules engine did (44% vs ~22%). Its
+> 4h/1D configuration is the only positive net result measured in this project,
+> and its confidence interval still crosses zero — promising, not proven.
+> Regenerate with `backend/test/crt_backtest.py`.
+
+
 Rules engine, 1000 bars per pair, stop 1×ATR / target 2×ATR, 8 bars to resolve,
 0.10% round-trip fee. **NET** = after fees; gross is not tradeable.
 
-Measured 5 Aug 2026. Re-run `backend/test/matrix.py` when the market regime
-changes — these are not permanent facts.
+Measured 5 Aug 2026. The rules-engine harness that produced it (`matrix.py`) was deleted with the
+engine; `backend/test/crt_backtest.py` is the live equivalent — these are not permanent facts.
 
 ---
 

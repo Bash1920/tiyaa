@@ -11,7 +11,7 @@
     refreshTimer: null,
     collapsed: false,
     settings: { refreshSec: 30 },
-    engine: 'rules',
+    engine: 'crt',
   };
 
   // Chrome idles out the MV3 service worker after ~30s, and this panel refreshes
