@@ -121,3 +121,44 @@ Cost is the binding constraint, not signal quality. Two levers:
 Improving the entry rules is the *third* lever, and the smallest: six candidate
 improvements were measured and rejected on walk-forward splits before this table
 was built.
+
+---
+
+## CRT + TBS — win rate vs intraday suitability (8 Aug 2026)
+
+Win rate and NET conflict with each other here, and both conflict with "intraday".
+
+| pairing | instrument | n | win% | win excl. expired | NET | median time to resolve |
+|---|---|---|---|---|---|---|
+| 15m / 1h | BTC | 79 | 31.6% | 32.5% | −1.052R | **1.8 h** |
+| 15m / 1h | ETH | 77 | 42.9% | 45.2% | −0.515R | **1.5 h** |
+| 15m / 1h | XAUUSD | 70 | 47.1% | 51.6% | −1.033R | **1.8 h** |
+| 1h / 4h | BTC | 63 | 46.0% | 46.8% | −0.239R | 7.0 h |
+| 1h / 4h | ETH | 80 | 46.2% | 46.8% | −0.250R | 7.0 h |
+| 1h / 4h | XAUUSD | 64 | 35.9% | 37.7% | −0.840R | 7.0 h |
+| 4h / 1D | BTC | 44 | 43.2% | 46.3% | **+0.049R** | 38 h |
+| 4h / 1D | ETH | 54 | 42.6% | 44.2% | **+0.137R** | 40 h |
+| 4h / 1D | **XAUUSD** | 34 | **50.0%** | **63.0%** | **+0.327R** | **74 h** |
+
+**The only profitable pairing is not intraday.** 4h/1D takes 38–74 hours to
+resolve — one and a half to three days. It is a swing strategy.
+
+**The only genuinely intraday pairing (15m/1h, ~1.5–1.8 h) is the worst by NET**,
+because the fee toll at 15m is 0.34–0.81R per trade.
+
+### NIFTY 50 cannot be assessed
+
+Yahoo serves only 4 days of 15m NIFTY data and 30 days of 1h, against 42 days
+for BTC. Every pairing produced too small a sample to read:
+
+| pairing | n | win% | NET |
+|---|---|---|---|
+| 15m / 1h | 9 | 33.3% | −1.747R |
+| 30m / 1h | 47 | 57.4% | −0.328R |
+| 30m / 4h | 13 | 61.5% | +0.073R |
+| 1h / 4h | 13 | 53.8% | −0.052R |
+| 1d / 1W | 5 | 60.0% | +0.111R |
+
+The 57–61% win rates look attractive and mean nothing at n=13. The only sample
+large enough to glance at (n=47) is negative. **Do not trade NIFTY on this
+engine** — not because it fails, but because it is unmeasured.
