@@ -146,19 +146,32 @@ resolve — one and a half to three days. It is a swing strategy.
 **The only genuinely intraday pairing (15m/1h, ~1.5–1.8 h) is the worst by NET**,
 because the fee toll at 15m is 0.34–0.81R per trade.
 
-### NIFTY 50 cannot be assessed
+### NIFTY 50 — now measurable (8 Aug 2026)
 
-Yahoo serves only 4 days of 15m NIFTY data and 30 days of 1h, against 42 days
-for BTC. Every pairing produced too small a sample to read:
+The earlier "cannot be assessed" was OUR bug, not a Yahoo limit. `RANGE_FOR_INTERVAL`
+requested `5d` for 15m and `1mo` for 1h; Yahoo serves `60d` and `2y`. Fixed, and
+NIFTY went from 162 bars / 30 days to 1000 bars / 214 days at 1h.
 
-| pairing | n | win% | NET |
-|---|---|---|---|
-| 15m / 1h | 9 | 33.3% | −1.747R |
-| 30m / 1h | 47 | 57.4% | −0.328R |
-| 30m / 4h | 13 | 61.5% | +0.073R |
-| 1h / 4h | 13 | 53.8% | −0.052R |
-| 1d / 1W | 5 | 60.0% | +0.111R |
+NSE trades 09:15–15:30 IST — a 6.25 h session. Anything resolving faster than
+that closes same-day.
 
-The 57–61% win rates look attractive and mean nothing at n=13. The only sample
-large enough to glance at (n=47) is negative. **Do not trade NIFTY on this
-engine** — not because it fails, but because it is unmeasured.
+| pairing | n | win% | NET | resolves in | across session gap |
+|---|---|---|---|---|---|
+| 15m / 1h | 83 | 48.2% | −0.753R | 1.5 h | 0 |
+| 15m / 4h | 25 | 44.0% | −0.513R | 2.5 h | 0 |
+| **30m / 1h** | **120** | **52.5%** | −0.476R | 1.5 h | 1 |
+| **30m / 4h** | 30 | **56.7%** | **−0.054R** | 3.0 h | 1 |
+| 1h / 4h | 89 | 44.9% | −0.256R | 4.0 h | 2 |
+| 1h / 1D | 25 | 36.0% | −0.492R | 8.0 h | **12** |
+
+**NIFTY has the best win rates of any instrument** — 52.5% on the largest sample
+(n=120) and 56.7% at 30m/4h. It also resolves fastest: 1.5–4 h, comfortably
+inside a session, against 7 h for the same pairing on crypto.
+
+**And it is still negative after cost.** The closest to breakeven is 30m/4h at
+−0.054R, on n=30 with a CI spanning [−0.611, +0.503] — too wide to mean anything.
+
+**Avoid 1h / 1D on NIFTY.** 12 of its 25 setups formed across an overnight
+session gap, where the "sweep" is the opening gap rather than a liquidity grab.
+It is the worst NIFTY row (36.0%, −0.492R) and the model's assumption does not
+hold there.

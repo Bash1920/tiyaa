@@ -4,9 +4,23 @@
 // Normalizes to {time(ms), open, high, low, close, volume}.
 const db = require('./db');
 
+// How much history to request per interval — set to Yahoo's ACTUAL ceiling for
+// each one, not a conservative guess.
+//
+// These were previously '5d' for 15m and '1mo' for 1h, which returned 126 and
+// 162 bars. Yahoo serves 1501 and 3492 for the same symbols. Every Yahoo
+// instrument — NIFTY, stocks, forex, indices — was being analysed and
+// backtested on a twelfth to a twentieth of the available history, which is why
+// NIFTY could not be measured at all.
+//
+// Yahoo rejects an over-long range with a 422 rather than clamping it, so these
+// are probed values, not hopeful ones: 60d is the hard limit for sub-hourly
+// intervals, 730d for hourly.
 const RANGE_FOR_INTERVAL = {
-  '1m': '1d', '2m': '5d', '5m': '5d', '15m': '5d', '30m': '1mo',
-  '60m': '1mo', '1h': '1mo', '1d': '6mo', '1w': '2y', '1wk': '2y',
+  '1m': '7d',                                   // 1m is capped at 7 days
+  '2m': '60d', '5m': '60d', '15m': '60d', '30m': '60d', '90m': '60d',
+  '60m': '2y', '1h': '2y',
+  '1d': '10y', '1w': '10y', '1wk': '10y',
 };
 
 // Our timeframe -> Binance interval.
