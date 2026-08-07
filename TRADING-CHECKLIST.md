@@ -84,8 +84,14 @@ so this is not a small-sample artifact.
 
 ### 4. Engine
 
-- [ ] **Use the rules engine.** Free, instant, deterministic, and it agreed with
-      the AI engine on **14 of 15** head-to-head bars.
+- [ ] **Use CRT + TBS** — the default, and the only engine with a positive
+      measured configuration (4h entries / 1D range, +0.095R net, +0.243R
+      out-of-sample). It wins ~44% of the time against the deleted rules
+      engine's ~22%.
+- [ ] **Expect HOLD most of the time.** CRT only fires when a range was swept
+      and the body closed back inside. Silence is the strategy working, not a
+      fault — an engine that always has an opinion is how the rules engine
+      generated 13,500 losing signals.
 - [ ] Use the AI engine as a **second opinion**, not the decision. Its value is
       the readable explanation, not better accuracy — it has **zero resolved
       signals** and its confidence numbers are calibrated to nothing.
