@@ -2,7 +2,7 @@
 """Signal dispatcher.
 
 Reads a JSON payload from stdin:
-    {"symbol": str, "timeframe": str, "engine": "ict"|"llm", "data": [OHLCV...]}
+    {"symbol": str, "timeframe": str, "engine": "ict"|"rules"|"llm", "data": [OHLCV...]}
 Each OHLCV item: {time: epoch_ms, open, high, low, close, volume}
 Writes the signal result as JSON to stdout.
 
@@ -10,6 +10,8 @@ ENGINES
     ict (default)  ICT 2022 model: liquidity sweep -> displacement/MSS -> FVG
                    entry -> opposing liquidity pool. Structural levels, so R:R
                    varies per setup and carries information.
+    rules          Weighted indicator votes. Restored on request; measured
+                   worst of the three, kept as a comparison baseline.
     llm            An LLM calls the direction; Python computes every price.
 
 The indicator-vote "rules" engine and the CRT+TBS engine were both removed
@@ -41,7 +43,7 @@ def build_dataframe(raw: list) -> pd.DataFrame:
 
 
 DEFAULT_ENGINE = "ict"
-ENGINES = ("ict", "llm")
+ENGINES = ("ict", "rules", "llm")
 
 
 def main():
@@ -66,6 +68,12 @@ def main():
             import ict_signal
             # ICT reads raw OHLC and computes its own ATR — no indicators needed.
             result = ict_signal.analyse(df, symbol, timeframe)
+        elif engine == "rules":
+            # Restored on request. Measured worse than both other engines — see
+            # its module docstring — and deliberately NOT the default.
+            import rules_signal
+            result = rules_signal.analyse(df, symbol, timeframe,
+                                          htf_bias=payload.get("htf_bias"))
         else:
             import llm_signal
             # Deliberately NOT wrapped in a fallback. If the model is unreachable

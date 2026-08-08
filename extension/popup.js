@@ -68,7 +68,7 @@ function render(s) {
   $('side').textContent = s.signal;
   $('side').className = `side ${s.signal}`;
   $('conf').textContent = `${s.confidence}% · ${s.symbol} ${s.timeframe}`;
-  $('eng').textContent = { llm: 'AI', ict: 'ICT 2022' }[s.engine] || s.engine;
+  $('eng').textContent = { llm: 'AI', ict: 'ICT 2022', rules: 'rules' }[s.engine] || s.engine;
   $('reason').textContent = s.reason || '';
   $('entry').textContent = fmt(s.entry_price);
   $('target').textContent = fmt(s.target_price);

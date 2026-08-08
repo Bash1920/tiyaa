@@ -6,8 +6,10 @@
 > because the COST column still governs every engine — fees are a property of
 > the instrument and timeframe, not of the strategy.
 >
-> **CRT + TBS was then replaced by the ICT 2022 model on 8 Aug 2026.** Live
-> engines are now **ICT 2022** (default) and **AI**. See the ICT section at the
+> **CRT + TBS was then replaced by the ICT 2022 model on 8 Aug 2026**, and the
+> rules engine was RESTORED on request the same day as a comparison baseline.
+> Live engines: **ICT 2022** (default), **rules**, **AI**. The rules engine's
+> record below is unchanged — it is available, not recommended. See the ICT section at the
 > end of this file for its measurement, and the CRT section for what it scored
 > before removal — CRT's best configuration (+0.095R) still beats ICT's best
 > (−0.252R), and both are recoverable from git.
