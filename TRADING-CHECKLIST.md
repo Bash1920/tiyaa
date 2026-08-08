@@ -6,18 +6,11 @@
 > because the COST column still governs every engine — fees are a property of
 > the instrument and timeframe, not of the strategy.
 >
-> Live engines are now **CRT + TBS** (default) and **AI**. CRT measured:
->
-> | pairing | n | win | net of cost |
-> |---|---|---|---|
-> | 15m entries / 1h range | 299 | 40.5% | -0.791R |
-> | 1h entries / 4h range | 286 | 44.4% | -0.346R |
-> | **4h entries / 1D range** | 184 | 44.0% | **+0.095R** (OOS +0.243R) |
->
-> CRT wins roughly twice as often as the rules engine did (44% vs ~22%). Its
-> 4h/1D configuration is the only positive net result measured in this project,
-> and its confidence interval still crosses zero — promising, not proven.
-> Regenerate with `backend/test/crt_backtest.py`.
+> **CRT + TBS was then replaced by the ICT 2022 model on 8 Aug 2026.** Live
+> engines are now **ICT 2022** (default) and **AI**. See the ICT section at the
+> end of this file for its measurement, and the CRT section for what it scored
+> before removal — CRT's best configuration (+0.095R) still beats ICT's best
+> (−0.252R), and both are recoverable from git.
 
 
 Rules engine, 1000 bars per pair, stop 1×ATR / target 2×ATR, 8 bars to resolve,

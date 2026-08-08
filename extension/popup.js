@@ -106,8 +106,15 @@ async function loadHistory(symbol) {
 (async () => {
   const st = await chrome.storage.local.get(['lastSymbol', 'lastTf', 'lastEngine']);
   $('symbol').value = st.lastSymbol || 'BTCUSD';
-  if (st.lastTf) $('tf').value = st.lastTf;
-  if (st.lastEngine) $('engine').value = st.lastEngine;
+
+  // Restore the remembered choices ONLY if they still exist. Engines and
+  // timeframes get removed, and a stored value that no longer exists made every
+  // popup open fail with "unknown engine 'crt'" — the saved preference outlived
+  // the thing it referred to. Assigning an absent <option> leaves the select
+  // blank, so check membership rather than assigning blindly.
+  const valid = (id, v) => v && [...$(id).options].some((o) => o.value === v);
+  if (valid('tf', st.lastTf)) $('tf').value = st.lastTf;
+  if (valid('engine', st.lastEngine)) $('engine').value = st.lastEngine;
 
   $('go').onclick = analyze;
   $('symbol').addEventListener('keydown', (e) => e.key === 'Enter' && analyze());
