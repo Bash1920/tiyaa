@@ -175,3 +175,51 @@ inside a session, against 7 h for the same pairing on crypto.
 session gap, where the "sweep" is the opening gap rather than a liquidity grab.
 It is the worst NIFTY row (36.0%, −0.492R) and the model's assumption does not
 hold there.
+
+
+---
+
+## ICT 2022 model (8 Aug 2026) — replaces CRT + TBS
+
+Sequence: **liquidity sweep → displacement/MSS (≥1.2×ATR) → FVG entry → opposing
+liquidity pool**. Structural levels; R:R varies per setup.
+
+Backtested with **pending-order semantics** — the setup places a limit order at
+the FVG, and only counts as a trade if price actually returns to fill it.
+Assuming a market fill at the FVG the moment the setup forms would count trades
+that never happened.
+
+| timeframe | fills | win% | NET | out-of-sample |
+|---|---|---|---|---|
+| 15m | 62 | 43.5% | −0.708R | −0.537R |
+| 1h | 57 | 35.1% | −0.423R | −0.109R |
+| **4h** | 46 | 39.1% | **−0.252R** | **+0.071R** |
+
+**Only 35–59% of detected setups ever fill**, and voids outnumber expiries ~5:1
+— price usually reaches the stop or target *before* returning to the entry.
+That is a property of the model, not a data problem.
+
+### Session results — the surprise
+
+| session (UTC) | n | win% | NET |
+|---|---|---|---|
+| asian (00–06) | 52 | 36.5% | −0.598R |
+| london_kz (06–09) | 27 | 40.7% | −0.279R |
+| **london (09–11)** | 15 | **66.7%** | **+0.169R** |
+| **ny_kz (11–14)** | 17 | **17.6%** | **−1.138R** |
+| newyork (14–21) | 45 | 42.2% | −0.353R |
+
+**The New York killzone — ICT's most famous window — is the worst session
+measured here** (17.6% win, −1.138R). The best is 09–11 UTC, which is not a
+classic killzone at all.
+
+Both n=15–17. Neither is conclusive, and this is exactly why sessions are
+TAGGED rather than filtered: a hard NY-killzone filter would have concentrated
+into the worst-measured window.
+
+### ICT vs CRT
+
+CRT was more productive (70–120 setups per pairing vs ICT's 19–56) and its best
+configuration measured **+0.095R** against ICT's best of **−0.252R** (4h,
+OOS +0.071R). ICT is more selective and, on this data, not better. CRT is
+recoverable from git if you want it back.

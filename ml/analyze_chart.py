@@ -2,23 +2,18 @@
 """Signal dispatcher.
 
 Reads a JSON payload from stdin:
-    {"symbol": str, "timeframe": str, "engine": "crt"|"llm", "data": [OHLCV...]}
+    {"symbol": str, "timeframe": str, "engine": "ict"|"llm", "data": [OHLCV...]}
 Each OHLCV item: {time: epoch_ms, open, high, low, close, volume}
 Writes the signal result as JSON to stdout.
 
 ENGINES
-    crt (default)  Candle Range Theory + Turtle-Body sweep filter. Structural
-                   levels, so R:R varies per setup and carries information.
+    ict (default)  ICT 2022 model: liquidity sweep -> displacement/MSS -> FVG
+                   entry -> opposing liquidity pool. Structural levels, so R:R
+                   varies per setup and carries information.
     llm            An LLM calls the direction; Python computes every price.
 
-The indicator-vote "rules" engine was REMOVED on 8 Aug 2026. It was measured
-across 18 instrument x timeframe pairs (~13,500 signals) and every single one was
-negative after cost, and across 1,306 resolved live signals it returned +0.044R
-with a confidence interval crossing zero. CRT selects entries at roughly double
-its win rate (44% vs 22%) and has a configuration that measures positive
-(4h entries / 1D range: +0.095R, +0.243R out-of-sample). Keeping a
-measured-losing engine as the default was the likeliest way for this app to
-lose money. It is recoverable from git tag pre-rebuild-20260805-110644.
+The indicator-vote "rules" engine and the CRT+TBS engine were both removed
+after measurement — see TRADING-CHECKLIST.md. Both are recoverable from git.
 """
 import json
 import sys
@@ -45,8 +40,8 @@ def build_dataframe(raw: list) -> pd.DataFrame:
     return df
 
 
-DEFAULT_ENGINE = "crt"
-ENGINES = ("crt", "llm")
+DEFAULT_ENGINE = "ict"
+ENGINES = ("ict", "llm")
 
 
 def main():
@@ -67,10 +62,10 @@ def main():
         if len(df) < 20:
             result = {"signal": "HOLD", "confidence": 0,
                       "reason": "Insufficient data (<20 candles)"}
-        elif engine == "crt":
-            import crt_signal
-            # CRT reads raw OHLC only — no indicators needed.
-            result = crt_signal.analyse(df, symbol, timeframe)
+        elif engine == "ict":
+            import ict_signal
+            # ICT reads raw OHLC and computes its own ATR — no indicators needed.
+            result = ict_signal.analyse(df, symbol, timeframe)
         else:
             import llm_signal
             # Deliberately NOT wrapped in a fallback. If the model is unreachable

@@ -73,7 +73,7 @@
         <option value="1d">1d</option>
       </select>
       <select id="engine" title="Which engine calls the direction">
-        <option value="crt" selected>CRT + TBS</option>
+        <option value="ict" selected>ICT 2022</option>
         <option value="llm">AI engine</option>
       </select>
       <button id="go">Get signal</button>
@@ -152,7 +152,7 @@ function render(s) {
   $('side').textContent = s.signal;
   $('side').className = 'side ' + s.signal;
   $('conf').textContent = `${s.confidence}% confidence · ${s.symbol} ${s.timeframe}`;
-  $('eng').textContent = { llm: 'AI engine', crt: 'CRT + TBS' }[s.engine] || s.engine;
+  $('eng').textContent = { llm: 'AI engine', ict: 'ICT 2022' }[s.engine] || s.engine;
   $('reason').textContent = s.reason || '';
   $('entry').textContent  = fmt(s.entry_price);
   $('target').textContent = fmt(s.target_price);

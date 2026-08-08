@@ -29,8 +29,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             body: JSON.stringify({
               symbol: msg.symbol,
               timeframe: msg.timeframe || '1h',
-              // Which engine calls the direction: 'crt' (default) or 'llm'.
-              engine: msg.engine || 'crt',
+              // Which engine calls the direction: 'ict' (default) or 'llm'.
+              engine: msg.engine || 'ict',
             }),
           });
           sendResponse({ ok: true, data: body.data });
