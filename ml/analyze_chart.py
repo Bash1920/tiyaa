@@ -2,7 +2,7 @@
 """Signal dispatcher.
 
 Reads a JSON payload from stdin:
-    {"symbol": str, "timeframe": str, "engine": "ict"|"rules"|"llm", "data": [OHLCV...]}
+    {"symbol": str, "timeframe": str, "engine": "ict"|"crt"|"rules"|"llm", "data": [OHLCV...]}
 Each OHLCV item: {time: epoch_ms, open, high, low, close, volume}
 Writes the signal result as JSON to stdout.
 
@@ -10,8 +10,10 @@ ENGINES
     ict (default)  ICT 2022 model: liquidity sweep -> displacement/MSS -> FVG
                    entry -> opposing liquidity pool. Structural levels, so R:R
                    varies per setup and carries information.
+    crt            Candle Range Theory + Turtle-Body sweep filter. Best net
+                   result measured here (+0.095R at 4h entries / 1D range).
     rules          Weighted indicator votes. Restored on request; measured
-                   worst of the three, kept as a comparison baseline.
+                   worst of the four, kept as a comparison baseline.
     llm            An LLM calls the direction; Python computes every price.
 
 The indicator-vote "rules" engine and the CRT+TBS engine were both removed
@@ -43,7 +45,7 @@ def build_dataframe(raw: list) -> pd.DataFrame:
 
 
 DEFAULT_ENGINE = "ict"
-ENGINES = ("ict", "rules", "llm")
+ENGINES = ("ict", "crt", "rules", "llm")
 
 
 def main():
@@ -68,6 +70,12 @@ def main():
             import ict_signal
             # ICT reads raw OHLC and computes its own ATR — no indicators needed.
             result = ict_signal.analyse(df, symbol, timeframe)
+        elif engine == "crt":
+            # Candle Range Theory + Turtle-Body sweep filter. Restored on
+            # request. Its best configuration (4h entries / 1D range) is the
+            # highest net result measured in this project at +0.095R.
+            import crt_signal
+            result = crt_signal.analyse(df, symbol, timeframe)
         elif engine == "rules":
             # Restored on request. Measured worse than both other engines — see
             # its module docstring — and deliberately NOT the default.
