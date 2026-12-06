@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiyaa · Analyze</title>
+<style>
+  :root {
+    --bg: #0b0f17; --panel: #121826; --panel2: #171f30; --line: #243049;
+    --text: #e6ebf5; --muted: #8b97ad; --dim: #5d6880;
+    --up: #22c38e; --down: #f0566b; --warn: #f2b84b; --accent: #5aa9ff;
+    --sma20: #f2b84b; --sma50: #b48cff; --band: rgba(90,169,255,.08);
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  .brand { font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+  .brand span { color: var(--accent); }
+  form { display: flex; gap: 8px; flex: 1; max-width: 640px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--panel2);
+           border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  input { flex: 1; min-width: 0; text-transform: uppercase; }
+  input:focus, select:focus { outline: 1px solid var(--accent); }
+  button { cursor: pointer; background: var(--accent); color: #06101f; border: 0; font-weight: 600; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+  .nav { margin-left: auto; display: flex; gap: 14px; color: var(--muted); white-space: nowrap; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 24px 40px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel);
+          border: 1px solid var(--line); color: var(--muted); cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+  .stack > .card + .card { margin-top: 16px; }
+  .summary { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 28px; margin-bottom: 16px; }
+  .sym { font-size: 26px; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .price { font: 600 26px var(--mono); }
+  .chg { font: 500 14px var(--mono); }
+  .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); } .muted { color: var(--muted); }
+  .yr { min-width: 220px; }
+  .yrbar { position: relative; height: 6px; background: linear-gradient(90deg, var(--down), var(--warn), var(--up));
+           border-radius: 3px; margin: 6px 0 4px; opacity: .8; }
+  .yrbar i { position: absolute; top: -4px; width: 3px; height: 14px; background: var(--text); border-radius: 2px; transform: translateX(-50%); }
+  .yrlab { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
+  .chartwrap { position: relative; }
+  canvas { display: block; width: 100%; }
+  #tip { position: absolute; top: 8px; left: 12px; font: 12px var(--mono); color: var(--muted); pointer-events: none; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend b { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .5px;
+       padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); font-size: 12.5px; }
+  tr.primary td { background: rgba(90,169,255,.06); }
+  td.tf { font-weight: 700; font-family: inherit; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font: 600 11px -apple-system, sans-serif; text-transform: uppercase; letter-spacing: .4px; }
+  .pill.up { background: rgba(34,195,142,.14); } .pill.down { background: rgba(240,86,107,.14); }
+  .pill.mixed { background: rgba(139,151,173,.14); color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  .lv { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed var(--line); font: 13px var(--mono); }
+  .lv:last-child { border-bottom: 0; }
+  .lv .d { color: var(--muted); font-size: 12px; }
+  .now { text-align: center; font: 600 12px var(--mono); color: var(--accent); padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 4px 0; }
+  ul.reads { margin: 0; padding-left: 18px; } ul.reads li { margin: 6px 0; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 10px; line-height: 1.5; }
+  .empty, .err { padding: 60px 20px; text-align: center; color: var(--muted); }
+  .err { color: var(--down); }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent);
+          border-radius: 50%; animation: s 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  .foot { margin-top: 18px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  label.auto { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Tiyaa <span>Analyze</span></div>
+  <form id="f" autocomplete="off">
+    <input id="sym" list="symlist" placeholder="Any symbol: NSE:RELIANCE, NIFTY, BTCUSD, XAUUSD, EURUSD, AAPL" spellcheck="false">
+    <select id="tf" title="Chart timeframe">
+      <option value="15m">15m</option><option value="1h" selected>1h</option>
+      <option value="1d">1D</option><option value="1w">1W</option>
+    </select>
+    <button type="submit">Analyze</button>
+  </form>
+  <label class="auto"><input type="checkbox" id="auto" style="flex:0"> Auto-refresh 60s</label>
+  <nav class="nav"><a href="/">Signals</a></nav>
+</header>
+<datalist id="symlist"></datalist>
+
+<main>
+  <div class="chips" id="chips"></div>
+  <div id="out"><div class="empty">Search any instrument above — Indian stocks (NSE:/BSE:), indices, crypto, gold, silver, oil, forex, US stocks.</div></div>
+</main>
+
+<script>
+const SUGGEST = [
+  ['NIFTY','Nifty 50'],['BANKNIFTY','Nifty Bank'],['FINNIFTY','Nifty Fin Service'],['SENSEX','BSE Sensex'],
+  ['NSE:RELIANCE','Reliance'],['NSE:HDFCBANK','HDFC Bank'],['NSE:TCS','TCS'],['NSE:INFY','Infosys'],
+  ['NSE:ICICIBANK','ICICI Bank'],['NSE:SBIN','SBI'],['NSE:TATAMOTORS','Tata Motors'],['NSE:ITC','ITC'],
+  ['BTCUSD','Bitcoin'],['ETHUSD','Ethereum'],['SOLUSD','Solana'],
+  ['XAUUSD','Gold spot'],['XAGUSD','Silver'],['USOIL','WTI crude'],
+  ['EURUSD','EUR/USD'],['INR=X','USD/INR'],['GBPUSD','GBP/USD'],
+  ['AAPL','Apple'],['NVDA','Nvidia'],['TSLA','Tesla'],
+];
+const CHIPS = ['NIFTY','BANKNIFTY','NSE:RELIANCE','NSE:HDFCBANK','BTCUSD','XAUUSD','EURUSD','AAPL'];
+const TF_NAME = { '15m':'15m', '1h':'1H', '1d':'1D', '1w':'1W' };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('symlist').innerHTML = SUGGEST.map(([s,n]) => `<option value="${esc(s)}">${esc(n)}</option>`).join('');
+$('chips').innerHTML = CHIPS.map((s) => `<span class="chip" data-s="${esc(s)}">${esc(s)}</span>`).join('');
+$('chips').addEventListener('click', (e) => { const s = e.target.dataset?.s; if (s) { $('sym').value = s; run(); } });
+
+// ---------- formatting ----------
+let DEC = 2;
+function decimalsFor(p) { const a = Math.abs(p); return a >= 1000 ? 2 : a >= 10 ? 2 : a >= 1 ? 4 : 5; }
+const fp = (v) => v == null ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: DEC, maximumFractionDigits: DEC });
+const fpct = (v, d = 2) => v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}%`;
+const cls = (v) => v == null ? 'muted' : v > 0 ? 'up' : v < 0 ? 'down' : 'muted';
+const sideCell = (s) => s == null ? '<span class="muted">—</span>' : s === 'above' ? '<span class="up">above</span>' : '<span class="down">below</span>';
+function fvol(v) { if (v == null) return '—'; const a = Math.abs(v);
+  return a >= 1e7 ? (v/1e7).toFixed(2)+'Cr' : a >= 1e5 ? (v/1e5).toFixed(2)+'L' : a >= 1e3 ? (v/1e3).toFixed(1)+'K' : v.toFixed(0); }
+
+// ---------- data ----------
+let current = null, timer = null, busy = false;
+
+function readUrl() {
+  const p = new URLSearchParams(location.search);
+  if (p.get('s')) $('sym').value = p.get('s');
+  if (p.get('tf') && TF_NAME[p.get('tf')]) $('tf').value = p.get('tf');
+}
+function writeUrl(s, tf) { history.replaceState(null, '', `?s=${encodeURIComponent(s)}&tf=${tf}`); }
+
+async function run(quiet = false) {
+  const s = $('sym').value.trim().toUpperCase();
+  const tf = $('tf').value;
+  if (!s || busy) return;
+  busy = true;
+  if (!quiet) $('out').innerHTML = `<div class="empty"><span class="spin"></span>Analysing ${esc(s)} across 15m · 1H · 1D · 1W…</div>`;
+  try {
+    const r = await fetch(`/api/v1/insight/${encodeURIComponent(s)}?tf=${tf}`);
+    const d = await r.json();
+    if (!d.success) throw new Error(`${d.error}${d.details ? ' — ' + d.details : ''}${d.hint ? '. ' + d.hint : ''}`);
+    current = d; writeUrl(s, tf); render(d);
+    document.title = `${d.canonical || s} · Tiyaa Analyze`;
+  } catch (e) {
+    if (!quiet) $('out').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { busy = false; }
+}
+
+$('f').addEventListener('submit', (e) => { e.preventDefault(); run(); });
+$('tf').addEventListener('change', () => run());
+$('auto').addEventListener('change', (e) => {
+  clearInterval(timer); timer = e.target.checked ? setInterval(() => run(true), 60_000) : null;
+});
+
+// ---------- render ----------
+function render(d) {
+  const P = d.frames[d.primary] || {};
+  // Headline price: the finest timeframe that worked (latest completed bar).
+  const live = d.order.map((t) => d.frames[t]).find((f) => f && !f.error) || P;
+  DEC = decimalsFor(live.close || 1);
+  const yr = d.year_range;
+
+  const summary = `
+    <div class="summary">
+      <div><div class="sym">${esc(d.canonical || d.symbol)}</div>
+        <div class="sub">${esc(d.resolved)} · ${esc(d.source)} · last completed ${esc(TF_NAME[live.timeframe] || live.timeframe)} bar ${live.last_time ? esc(new Date(live.last_time).toLocaleString()) : ''}</div></div>
+      <div><div class="price">${fp(live.close)}</div>
+        <div class="chg ${cls(live.change_pct)}">${fpct(live.change_pct)} <span class="muted">vs prev ${esc(TF_NAME[live.timeframe])} bar</span></div></div>
+      ${yr ? `<div class="yr"><div class="sub">52-week range · ${fpct(yr.from_high_pct)} from high</div>
+        <div class="yrbar"><i style="left:${Math.max(0, Math.min(100, (yr.position ?? 0) * 100))}%"></i></div>
+        <div class="yrlab"><span>${fp(yr.low)}</span><span>${fp(yr.high)}</span></div></div>` : ''}
+    </div>`;
+
+  const chartCard = P.error || !P.chart
+    ? `<div class="card"><h3>Chart · ${esc(TF_NAME[d.primary])}</h3><div class="err">${esc(P.error || 'No chart data')}</div></div>`
+    : `<div class="card"><h3>Chart · ${esc(TF_NAME[d.primary])} · last ${P.chart.close.length} bars</h3>
+        <div class="chartwrap"><canvas id="cv"></canvas><div id="tip"></div></div>
+        <div class="legend"><span><b style="background:var(--sma20)"></b>SMA 20</span><span><b style="background:var(--sma50)"></b>SMA 50</span>
+          <span><b style="background:rgba(90,169,255,.35)"></b>Bollinger 20,2</span>
+          <span><b style="background:var(--up)"></b>Support</span><span><b style="background:var(--down)"></b>Resistance</span><span>Lower pane: RSI 14</span></div></div>`;
+
+  const rows = d.order.map((tf) => {
+    const f = d.frames[tf];
+    if (!f || f.error) return `<tr><td class="tf">${esc(TF_NAME[tf] || tf)}</td><td colspan="9" class="muted" style="font-family:inherit">${esc(f?.error || 'no data')}</td></tr>`;
+    const t = f.trend, m = f.momentum, v = f.volatility;
+    const rsiC = m.rsi == null ? 'muted' : m.rsi >= 70 || m.rsi <= 30 ? 'warn' : '';
+    return `<tr class="${tf === d.primary ? 'primary' : ''}">
+      <td class="tf">${esc(TF_NAME[tf] || tf)}</td>
+      <td>${t.label ? `<span class="pill ${t.label}">${t.label}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${sideCell(t.vs_sma20)}</td><td>${sideCell(t.vs_sma50)}</td><td>${sideCell(t.vs_sma200)}</td>
+      <td class="${cls(t.ema21_slope_pct)}">${fpct(t.ema21_slope_pct, 3)}</td>
+      <td class="${rsiC}">${m.rsi ?? '—'} <span class="muted">${esc(m.rsi_label || '')}</span></td>
+      <td class="${m.macd_side === 'bullish' ? 'up' : m.macd_side === 'bearish' ? 'down' : 'muted'}">${esc(m.macd_side || '—')}${m.macd_cross_bars_ago != null ? ` <span class="muted">${m.macd_cross_bars_ago}b</span>` : ''}</td>
+      <td>${v.atr_pct != null ? v.atr_pct.toFixed(2) + '%' : '—'}</td>
+      <td>${f.volume.available && f.volume.ratio != null ? f.volume.ratio.toFixed(2) + '×' : '<span class="muted">n/a</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  const mtf = `<div class="card" style="margin-top:16px"><h3>Multi-timeframe view</h3><div class="scroll"><table>
+      <thead><tr><th>TF</th><th>Trend</th><th>vs SMA20</th><th>vs SMA50</th><th>vs SMA200</th><th>EMA21 slope (5b)</th>
+      <th>RSI 14</th><th>MACD · since cross</th><th>ATR %</th><th>Vol vs 20-avg</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+      <div class="note">Trend = <b>up</b> when price &gt; SMA20 &gt; SMA50, <b>down</b> when price &lt; SMA20 &lt; SMA50, otherwise <b>mixed</b>.
+      Each column is read on its own; there is deliberately no combined score — Tiyaa measured an "N of 5 agree" tally against outcomes and it carried no information (r ≈ 0).</div></div>`;
+
+  const side = P.error ? '' : `
+    <div class="card"><h3>Key levels · ${esc(TF_NAME[d.primary])}</h3>${levelsHtml(P)}</div>
+    <div class="card"><h3>What the ${esc(TF_NAME[d.primary])} chart says</h3><ul class="reads">${reads(P).map((r) => `<li>${r}</li>`).join('')}</ul>
+      ${P.patterns?.length ? `<div class="note">Recent candles: ${P.patterns.map((p) => `${esc(p.type)} (${esc(p.direction)}, ${p.bars_ago === 0 ? 'last bar' : p.bars_ago + ' bars ago'})`).join(' · ')}.
+        Shown for context only — none of these patterns has measured a positive edge in Tiyaa's record.</div>` : ''}
+    </div>
+    <div class="card"><h3>Volatility · ${esc(TF_NAME[d.primary])}</h3>
+      <div class="lv"><span>ATR 14</span><span>${fp(P.volatility.atr)} <span class="d">${P.volatility.atr_pct?.toFixed(2) ?? '—'}%</span></span></div>
+      <div class="lv"><span>1× ATR stop distance</span><span>${fp(P.volatility.atr)}</span></div>
+      <div class="lv"><span>Bollinger upper</span><span>${fp(P.volatility.bb_upper)}</span></div>
+      <div class="lv"><span>Bollinger lower</span><span>${fp(P.volatility.bb_lower)}</span></div>
+      <div class="lv"><span>Position in band (%B)</span><span>${P.volatility.bb_pct_b != null ? (P.volatility.bb_pct_b * 100).toFixed(0) + '%' : '—'}</span></div>
+    </div>`;
+
+  $('out').innerHTML = summary + `<div class="grid"><div>${chartCard}${mtf}</div><div class="stack">${side}</div></div>
+    <div class="foot"><span>Descriptive analysis from completed bars. Not a trade signal and not stored in the track record — for Tiyaa's measured signal, use <a href="/">Signals</a>.</span>
+    <span>Updated ${esc(new Date(d.timestamp).toLocaleTimeString())}</span></div>`;
+
+  if (P.chart) drawChart(P);
+}
+
+function levelsHtml(f) {
+  const R = f.levels.resistance.slice(0, 4).reverse(), S = f.levels.support.slice(0, 4);
+  const row = (l, c) => `<div class="lv"><span class="${c}">${fp(l.price)}</span><span class="d">${fpct(l.distance_pct)} · ${l.distance_atr != null ? Math.abs(l.distance_atr).toFixed(1) + '× ATR' : ''}</span></div>`;
+  return (R.length ? R.map((l) => row(l, 'down')).join('') : '<div class="lv muted">No resistance found in range — price near the top of the window</div>')
+    + `<div class="now">PRICE ${fp(f.close)}</div>`
+    + (S.length ? S.map((l) => row(l, 'up')).join('') : '<div class="lv muted">No support found in range — price near the bottom of the window</div>')
+    + `<div class="note">Swing highs/lows in the last ${f.bars} bars, merged within 0.3%.</div>`;
+}
+
+function reads(f) {
+  const t = f.trend, m = f.momentum, v = f.volatility, out = [];
+  const lab = { up: '<span class="up">up-trend</span>', down: '<span class="down">down-trend</span>', mixed: '<span class="muted">no clean trend</span>' };
+  if (t.label) out.push(`Structure: ${lab[t.label]} — price is ${t.vs_sma20 || '?'} SMA20 and ${t.vs_sma50 || '?'} SMA50; SMA20 is ${t.sma20_vs_sma50 || '?'} SMA50.`);
+  if (t.vs_sma200) out.push(`Long-term: price is <b>${t.vs_sma200}</b> the 200-bar average (${fp(t.sma200)}).`);
+  if (t.ema21_slope_pct != null) out.push(`Short-term slope: EMA21 ${t.ema21_slope_pct > 0 ? '<span class="up">rising</span>' : t.ema21_slope_pct < 0 ? '<span class="down">falling</span>' : 'flat'} (${fpct(t.ema21_slope_pct, 3)} over 5 bars).`);
+  if (m.rsi != null) out.push(`RSI ${m.rsi} — ${m.rsi_label}${m.rsi >= 70 ? ': stretched to the upside' : m.rsi <= 30 ? ': stretched to the downside' : ''}.`);
+  if (m.macd_side) out.push(`MACD is on the <span class="${m.macd_side === 'bullish' ? 'up' : 'down'}">${m.macd_side}</span> side of its signal line${m.macd_cross_bars_ago != null ? `, crossed ${m.macd_cross_bars_ago} bar${m.macd_cross_bars_ago === 1 ? '' : 's'} ago` : ''}.`);
+  const s1 = f.levels.support[0], r1 = f.levels.resistance[0];
+  if (s1 || r1) out.push(`Nearest levels: ${s1 ? `support ${fp(s1.price)} (${fpct(s1.distance_pct)})` : 'no support in range'}, ${r1 ? `resistance ${fp(r1.price)} (${fpct(r1.distance_pct)})` : 'no resistance in range'}.`);
+  if (v.bb_pct_b != null) out.push(v.bb_pct_b > 1 ? 'Closed <b>above</b> the upper Bollinger band.' : v.bb_pct_b < 0 ? 'Closed <b>below</b> the lower Bollinger band.' : `Sits ${(v.bb_pct_b * 100).toFixed(0)}% of the way up the Bollinger band.`);
+  if (f.volume.available && f.volume.ratio != null) out.push(`Last bar volume ${f.volume.ratio.toFixed(2)}× its 20-bar average${f.volume.ratio >= 1.5 ? ' — unusually heavy' : f.volume.ratio <= 0.5 ? ' — unusually light' : ''}.`);
+  else out.push('<span class="muted">No volume reported for this instrument (indices and forex often have none).</span>');
+  return out;
+}
+
+// ---------- chart (plain canvas, no libraries) ----------
+function drawChart(f) {
+  const cv = $('cv'), c = f.chart, n = c.close.length;
+  const css = getComputedStyle(document.documentElement);
+  const col = (v) => css.getPropertyValue(v).trim();
+  const W = cv.parentElement.clientWidth, H = 420, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+
+  const padR = 70, padT = 24, mainH = 300, gap = 18, rsiH = H - padT - mainH - gap - 18;
+  const plotW = W - padR, bw = plotW / n;
+  const lv = [...f.levels.support, ...f.levels.resistance].map((l) => l.price);
+  const vals = [...c.high, ...c.low, ...c.bb_upper, ...c.bb_lower].filter((v) => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  for (const p of lv) if (p > lo - (hi - lo) * 0.15 && p < hi + (hi - lo) * 0.15) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+  const padV = (hi - lo) * 0.04; lo -= padV; hi += padV;
+  const y = (v) => padT + (hi - v) / (hi - lo) * mainH;
+  const x = (i) => i * bw + bw / 2;
+  const ry = (v) => padT + mainH + gap + (100 - v) / 100 * rsiH;
+
+  // Right-axis labels compete for space: last price beats levels beats grid,
+  // and a label is skipped when it would overlap one already placed.
+  const lp = c.close[n - 1];
+  const axis = [{ v: lp, p: 3 }];
+  for (const l of f.levels.support) axis.push({ v: l.price, p: 2, c: '--up' });
+  for (const l of f.levels.resistance) axis.push({ v: l.price, p: 2, c: '--down' });
+  for (let k = 0; k <= 5; k++) axis.push({ v: lo + (hi - lo) * k / 5, p: 1, c: '--dim' });
+  const placed = [];
+  for (const a of axis.sort((p, q) => q.p - p.p)) {
+    if (a.v < lo || a.v > hi) continue;
+    if (placed.some((b) => Math.abs(y(b.v) - y(a.v)) < 13)) continue;
+    placed.push(a);
+  }
+
+  function frame() {
+    g.clearRect(0, 0, W, H);
+    // grid
+    g.font = '11px ui-monospace, Menlo, monospace'; g.textBaseline = 'middle';
+    for (let k = 0; k <= 5; k++) {
+      const yy = y(lo + (hi - lo) * k / 5);
+      g.strokeStyle = col('--line'); g.globalAlpha = .5; g.beginPath(); g.moveTo(0, yy); g.lineTo(plotW, yy); g.stroke(); g.globalAlpha = 1;
+    }
+    for (const a of placed) if (a.p < 3) { g.fillStyle = col(a.c); g.fillText(fp(a.v), plotW + 6, y(a.v)); }
+    // bollinger band
+    g.fillStyle = col('--band'); g.beginPath(); let started = false;
+    for (let i = 0; i < n; i++) if (c.bb_upper[i] != null) { started ? g.lineTo(x(i), y(c.bb_upper[i])) : g.moveTo(x(i), y(c.bb_upper[i])); started = true; }
+    for (let i = n - 1; i >= 0; i--) if (c.bb_lower[i] != null) g.lineTo(x(i), y(c.bb_lower[i]));
+    g.closePath(); g.fill();
+    // levels
+    g.setLineDash([5, 4]);
+    for (const [arr, cc] of [[f.levels.support, '--up'], [f.levels.resistance, '--down']]) for (const l of arr) {
+      if (l.price < lo || l.price > hi) continue;
+      g.strokeStyle = col(cc); g.globalAlpha = .7; g.beginPath(); g.moveTo(0, y(l.price)); g.lineTo(plotW, y(l.price)); g.stroke(); g.globalAlpha = 1;
+    }
+    g.setLineDash([]);
+    // candles
+    const body = Math.max(1, bw * 0.65);
+    for (let i = 0; i < n; i++) {
+      if (c.close[i] == null) continue;
+      const upc = c.close[i] >= c.open[i]; g.strokeStyle = g.fillStyle = col(upc ? '--up' : '--down');
+      g.beginPath(); g.moveTo(x(i), y(c.high[i])); g.lineTo(x(i), y(c.low[i])); g.stroke();
+      const top = y(Math.max(c.open[i], c.close[i])), bot = y(Math.min(c.open[i], c.close[i]));
+      g.fillRect(x(i) - body / 2, top, body, Math.max(1, bot - top));
+    }
+    // averages
+    const line = (arr, cc, yf) => { g.strokeStyle = col(cc); g.lineWidth = 1.4; g.beginPath(); let s = false;
+      arr.forEach((v, i) => { if (v == null) return; s ? g.lineTo(x(i), yf(v)) : g.moveTo(x(i), yf(v)); s = true; }); g.stroke(); g.lineWidth = 1; };
+    line(c.sma20, '--sma20', y); line(c.sma50, '--sma50', y);
+    // last price tag
+    g.fillStyle = col('--accent'); g.fillRect(plotW, y(lp) - 9, padR, 18);
+    g.fillStyle = '#06101f'; g.fillText(fp(lp), plotW + 6, y(lp));
+    // rsi pane
+    const r0 = padT + mainH + gap;
+    g.fillStyle = 'rgba(255,255,255,.02)'; g.fillRect(0, r0, plotW, rsiH);
+    for (const lvl of [30, 50, 70]) { g.strokeStyle = col('--line'); g.setLineDash(lvl === 50 ? [] : [3, 3]); g.beginPath(); g.moveTo(0, ry(lvl)); g.lineTo(plotW, ry(lvl)); g.stroke();
+      g.fillStyle = col('--dim'); g.fillText(String(lvl), plotW + 6, ry(lvl)); }
+    g.setLineDash([]); line(c.rsi, '--accent', ry);
+    // time labels
+    g.fillStyle = col('--dim'); g.textBaseline = 'top';
+    const step = Math.ceil(n / 6), daily = f.timeframe === '1d' || f.timeframe === '1w';
+    for (let i = 0; i < n; i += step) {
+      const dt = new Date(c.time[i]);
+      g.fillText(daily ? dt.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: '2-digit' })
+                       : dt.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }), x(i) - 20, H - 14);
+    }
+  }
+  frame();
+
+  const tip = $('tip');
+  const show = (i) => {
+    tip.innerHTML = i == null ? '' : `${esc(new Date(c.time[i]).toLocaleString())} &nbsp; O <b>${fp(c.open[i])}</b> H <b>${fp(c.high[i])}</b> L <b>${fp(c.low[i])}</b> C <b class="${c.close[i] >= c.open[i] ? 'up' : 'down'}">${fp(c.close[i])}</b> &nbsp; RSI ${c.rsi[i] ?? '—'}`;
+  };
+  show(n - 1);
+  cv.onmousemove = (e) => {
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left;
+    if (mx > plotW) return;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(mx / bw)));
+    frame(); g.strokeStyle = col('--muted'); g.globalAlpha = .5; g.setLineDash([2, 3]);
+    g.beginPath(); g.moveTo(x(i), padT); g.lineTo(x(i), H - 18); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    show(i);
+  };
+  cv.onmouseleave = () => { frame(); show(n - 1); };
+}
+
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => current && render(current), 150); });
+
+readUrl();
+if ($('sym').value) run();
+</script>
+</body>
+</html>
