@@ -16,8 +16,7 @@ router.get('/:symbol', async (req, res) => {
       });
     }
     const sym = symbol.toUpperCase();
-    const candles = await marketData.fetchCandles(sym, timeframe, Math.min(+limit || 200, 1000));
-    const source = marketData.isCrypto(marketData.resolveSymbol(sym)) ? 'binance' : 'yahoo';
+    const { candles, source } = await marketData.fetchCandlesWithSource(sym, timeframe, Math.min(+limit || 200, 1000));
     res.json({ success: true, symbol: sym, timeframe, source, count: candles.length, data: candles });
   } catch (err) {
     res.status(502).json({ error: 'Market data fetch failed', details: err.message });

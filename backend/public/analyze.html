@@ -187,7 +187,7 @@ function render(d) {
   const summary = `
     <div class="summary">
       <div><div class="sym">${esc(d.canonical || d.symbol)}</div>
-        <div class="sub">${esc(d.resolved)} · ${esc(d.source)} · last completed ${esc(TF_NAME[live.timeframe] || live.timeframe)} bar ${live.last_time ? esc(new Date(live.last_time).toLocaleString()) : ''}</div></div>
+        <div class="sub">${esc(d.resolved)} · ${esc(SOURCE_NAME[d.source] || d.source)} · last completed ${esc(TF_NAME[live.timeframe] || live.timeframe)} bar ${live.last_time ? esc(new Date(live.last_time).toLocaleString()) : ''}</div></div>
       <div><div class="price">${fp(live.close)}</div>
         <div class="chg ${cls(live.change_pct)}">${fpct(live.change_pct)} <span class="muted">vs prev ${esc(TF_NAME[live.timeframe])} bar</span></div></div>
       ${yr ? `<div class="yr"><div class="sub">52-week range · ${fpct(yr.from_high_pct)} from high</div>
@@ -265,7 +265,7 @@ function render(d) {
       </div><div class="stack" id="sidebox"></div></div>
       <div class="foot" id="foot"></div>`;
     tvNode = null;
-    mountTradingView(plan);
+    mountTradingView(plan, d.source);
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
       chartTab = b.dataset.tab; localStorage.setItem('tiyaa.chartTab', chartTab);
       showTab(current);
@@ -360,7 +360,10 @@ function tvPlan(input, resolved, tf, source) {
   return { sym, interval: TV_INTERVAL[tf] || '60', full, note: '' };
 }
 let tvNode = null;
-function mountTradingView(plan) {
+// Where the Tiyaa-side candles came from (marketData.js picks; a fallback shows
+// as yahoo).
+const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE exchange data)', binance: 'Binance', yahoo: 'Yahoo' };
+function mountTradingView(plan, source) {
   const slot = $('tvslot');
   if (!slot) return;
   if (plan.blocked) {
@@ -368,7 +371,8 @@ function mountTradingView(plan) {
         <div>${esc(plan.note)}</div>
         <div class="tvbtns"><a class="tvbtn" href="${esc(plan.full)}" target="_blank" rel="noopener">Open ${esc(plan.sym)} live on TradingView ↗</a>
         <button type="button" class="tvbtn ghost" id="toTiyaa">Show Tiyaa chart here</button></div>
-        <div class="note">The TradingView link opens your own TradingView account, which has NSE data.</div></div>`;
+        <div class="note">The TradingView link opens your own TradingView account, which has NSE data.${source === 'upstox'
+          ? ' The Tiyaa chart uses NSE exchange candles from Upstox.' : ''}</div></div>`;
     $('toTiyaa').onclick = () => { chartTab = 'tiyaa'; localStorage.setItem('tiyaa.chartTab', chartTab); showTab(current); };
     return;
   }

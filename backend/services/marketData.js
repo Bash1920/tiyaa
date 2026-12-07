@@ -1,8 +1,10 @@
 // Live OHLCV from two free, keyless sources:
 //   - Binance  (crypto, e.g. BTC-USD): genuinely live klines, no rate hassle
-//   - Yahoo    (stocks/indices/futures): everything else
+//   - Upstox   (NSE/BSE stocks and indices): free exchange candles, no login
+//   - Yahoo    (stocks/indices/futures): everything else, and the fallback
 // Normalizes to {time(ms), open, high, low, close, volume}.
 const db = require('./db');
+const upstox = require('./upstox');
 
 // How much history to request per interval — set to Yahoo's ACTUAL ceiling for
 // each one, not a conservative guess.
@@ -227,39 +229,53 @@ async function fetchFromYahoo(symbol, timeframe, limit) {
   return candles;
 }
 
-async function fetchCandles(symbol, timeframe = '1h', limit = 200) {
-  const resolved = resolveSymbol(symbol);
-  const crypto = isCrypto(resolved);
-  const source = crypto ? 'binance' : 'yahoo';
-  const key = `${source}:${resolved}:${timeframe}`;
+// Which feed serves a resolved symbol first. Indian instruments go to Upstox
+// (free, no login) unless INDIA_DATA=yahoo; Yahoo stays the fallback.
+function primarySource(resolved) {
+  if (isCrypto(resolved)) return 'binance';
+  if (upstox.enabled() && upstox.isIndian(resolved)) return 'upstox';
+  return 'yahoo';
+}
 
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
-    return hit.candles.slice(-limit);
+// Like fetchCandles, but also says which feed actually answered — after a
+// fallback that is not the primary one, and the dashboard should show it.
+async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
+  const resolved = resolveSymbol(symbol);
+  const primary = primarySource(resolved);
+
+  for (const src of [primary, 'yahoo']) {
+    const hit = cache.get(`${src}:${resolved}:${timeframe}`);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+      return { candles: hit.candles.slice(-limit), source: src };
+    }
   }
 
   // Always fetch a generous set so a small request can't cache-poison a later
   // larger one (the rules engine needs ~200 candles regardless of the caller).
   const fetchN = Math.max(limit, 300);
   let candles;
+  let source = primary;
   try {
-    candles = crypto
-      ? await fetchFromBinance(resolved, timeframe, fetchN)
-      : await fetchFromYahoo(resolved, timeframe, fetchN);
+    if (primary === 'binance') candles = await fetchFromBinance(resolved, timeframe, fetchN);
+    else if (primary === 'upstox') candles = await upstox.fetchCandles(resolved, timeframe, fetchN);
+    else candles = await fetchFromYahoo(resolved, timeframe, fetchN);
   } catch (e) {
-    // Crypto fallback: if Binance is unreachable/geoblocked, try Yahoo.
-    if (crypto) {
-      candles = await fetchFromYahoo(resolved, timeframe, fetchN);
-    } else {
-      throw e;
-    }
+    // Binance unreachable/geoblocked, or Upstox refusing: fall back to Yahoo.
+    if (primary === 'yahoo') throw e;
+    if (primary === 'upstox') console.warn(`Upstox failed for ${resolved} ${timeframe}, using Yahoo: ${e.message}`);
+    candles = await fetchFromYahoo(resolved, timeframe, fetchN);
+    source = 'yahoo';
   }
 
-  cache.set(key, { at: Date.now(), candles });
+  cache.set(`${source}:${resolved}:${timeframe}`, { at: Date.now(), candles });
   try { db.storeCandles(symbol, timeframe, candles, source); } catch (e) {
     console.error('candle store failed:', e.message);
   }
-  return candles.slice(-limit);
+  return { candles: candles.slice(-limit), source };
+}
+
+async function fetchCandles(symbol, timeframe = '1h', limit = 200) {
+  return (await fetchCandlesWithSource(symbol, timeframe, limit)).candles;
 }
 
 async function fetchQuoteMeta(symbol) {
@@ -296,4 +312,7 @@ function canonicalSymbol(symbol) {
   return PREFERRED_NAME[key] || key;
 }
 
-module.exports = { fetchCandles, fetchQuoteMeta, isCrypto, resolveSymbol, canonicalSymbol };
+module.exports = {
+  fetchCandles, fetchCandlesWithSource, primarySource, fetchQuoteMeta,
+  isCrypto, resolveSymbol, canonicalSymbol,
+};

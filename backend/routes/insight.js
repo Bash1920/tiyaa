@@ -64,13 +64,17 @@ router.get('/:symbol', async (req, res) => {
 
   const tfs = FRAMES.includes(primary) ? FRAMES : [primary, ...FRAMES];
   const settled = await Promise.allSettled(
-    tfs.map((tf) => marketData.fetchCandles(raw, tf, BARS_FOR[tf] || BARS)),
+    tfs.map((tf) => marketData.fetchCandlesWithSource(raw, tf, BARS_FOR[tf] || BARS)),
   );
 
   const frames = {};
   const fetchErrors = {};
+  const sources = {};
   settled.forEach((r, i) => {
-    if (r.status === 'fulfilled' && r.value.length) frames[tfs[i]] = r.value;
+    if (r.status === 'fulfilled' && r.value.candles.length) {
+      frames[tfs[i]] = r.value.candles;
+      sources[tfs[i]] = r.value.source;
+    }
     else fetchErrors[tfs[i]] = r.reason?.message || 'no data';
   });
 
@@ -93,7 +97,10 @@ router.get('/:symbol', async (req, res) => {
       symbol: raw,
       canonical: marketData.canonicalSymbol(raw),
       resolved,
-      source: marketData.isCrypto(resolved) ? 'binance' : 'yahoo',
+      // The feed that served the primary timeframe (after any fallback), plus
+      // each frame's, since one frame can fall back while the others do not.
+      source: sources[primary] || Object.values(sources)[0],
+      sources,
       order: tfs,
       ...result,
       timestamp: new Date().toISOString(),
