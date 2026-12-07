@@ -2,15 +2,12 @@
 """Signal dispatcher.
 
 Reads a JSON payload from stdin:
-    {"symbol": str, "timeframe": str, "engine": "ict"|"crt"|"rules"|"llm", "data": [OHLCV...]}
+    {"symbol": str, "timeframe": str, "engine": "crt"|"rules"|"llm", "data": [OHLCV...]}
 Each OHLCV item: {time: epoch_ms, open, high, low, close, volume}
 Writes the signal result as JSON to stdout.
 
 ENGINES
-    ict (default)  ICT 2022 model: liquidity sweep -> displacement/MSS -> FVG
-                   entry -> opposing liquidity pool. Structural levels, so R:R
-                   varies per setup and carries information.
-    crt            Candle Range Theory + Turtle-Body sweep filter. Best net
+    crt (default)  Candle Range Theory + Turtle-Body sweep filter. Best net
                    result measured here (+0.095R at 4h entries / 1D range).
     rules          Weighted indicator votes. Restored on request; measured
                    worst of the four, kept as a comparison baseline.
@@ -44,8 +41,8 @@ def build_dataframe(raw: list) -> pd.DataFrame:
     return df
 
 
-DEFAULT_ENGINE = "ict"
-ENGINES = ("ict", "crt", "rules", "llm")
+DEFAULT_ENGINE = "crt"
+ENGINES = ("crt", "rules", "llm")
 
 
 def main():
@@ -66,10 +63,6 @@ def main():
         if len(df) < 20:
             result = {"signal": "HOLD", "confidence": 0,
                       "reason": "Insufficient data (<20 candles)"}
-        elif engine == "ict":
-            import ict_signal
-            # ICT reads raw OHLC and computes its own ATR — no indicators needed.
-            result = ict_signal.analyse(df, symbol, timeframe)
         elif engine == "crt":
             # Candle Range Theory + Turtle-Body sweep filter. Restored on
             # request. Its best configuration (4h entries / 1D range) is the

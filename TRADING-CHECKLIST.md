@@ -226,3 +226,175 @@ CRT was more productive (70–120 setups per pairing vs ICT's 19–56) and its b
 configuration measured **+0.095R** against ICT's best of **−0.252R** (4h,
 OOS +0.071R). ICT is more selective and, on this data, not better. CRT is
 recoverable from git if you want it back.
+
+---
+
+## Confluence engine (9 Aug 2026) — added and measured
+
+Seven weighted modules (RSI · EMA · Bollinger · MACD · market structure · entry
+candle · Fibonacci 70–78%) behind four hard gates. Same family as `rules`;
+the difference is the gating, not the voting.
+
+Harness: `ml/measure.py` (rebuild of the deleted `matrix.py`). 5 crypto pairs ×
+15m/1h, 1000 bars each, engine's own entry/stop/target, entry at next-bar open,
+24 bars to resolve, 0.10% round trip. All engines saw identical bars.
+
+| engine | n | win% | gross R | fee R | **NET R** | 95% CI on net |
+|---|---|---|---|---|---|---|
+| confluence (Fib gate on) | 16 | 25.0% | −0.344 | 0.224 | **−0.567** | −1.141 … +0.007 — sample too small |
+| **confluence (Fib as vote)** | 334 | 40.4% | +0.028 | 0.140 | **−0.112** | −0.232 … +0.009 — crosses zero |
+| ICT 2022 | 807 | 48.7% | +0.070 | 0.265 | **−0.195** | −0.276 … −0.113 — **reliably negative** |
+| CRT + TBS | 2643 | 38.3% | −0.034 | 0.480 | **−0.514** | −0.569 … −0.459 — **reliably negative** |
+
+### What it says
+
+1. **As specified, it is unmeasurable, not bad.** The 70–78% Fib veto fires 16
+   times in 10,000 bars. That is one signal per 625 bars. No conclusion is
+   available at n=16 and none should be drawn.
+
+2. **With Fib demoted to a vote it is the best net here — because of fees, not
+   direction.** ICT picks direction better (48.7% vs 40.4% win, +0.070R gross vs
+   +0.028R). It still loses more, because it pays 0.265R per trade in fees
+   against Confluence's 0.140R. Fee in R = fee% ÷ stop%, so ICT's tighter
+   structural stops are taxed nearly twice as hard. The entire margin is the
+   toll, again.
+
+3. **It is the only engine whose CI crosses zero.** ICT and CRT are now
+   *reliably* negative on this sample. "Indistinguishable from break-even" is
+   the best result in this table, and it is not a good result.
+
+4. **Nothing here is tradeable.** No engine clears zero. The checklist bar —
+   200+ resolved signals with a net CI clearing zero — is unmet by all four.
+
+5. Half of the Confluence trades still expire unresolved at 24 bars. It is a
+   slower strategy than the hold window flatters, and expiry scores at whatever
+   the close happened to be, which adds noise in both directions.
+
+### If you use it
+
+Set `fib_require: false` — Fib still contributes to the score, it just stops
+vetoing. That is the configuration that measured above; the gated one has no
+measured record. Reproduce with:
+
+```
+python3 ml/measure.py --engines confluence,confluence-nofib,ict,crt --timeframes 15m,1h --hold 24
+```
+
+### ICT + Confluence ensembles (9 Aug 2026) — the filter does not help
+
+ICT supplies the setup and structural levels; Confluence vetoes. Same 5 pairs ×
+15m/1h, 1000 bars, hold 24, 0.10% round trip.
+
+| engine | n | win% | gross R | fee R | **NET R** | vetoed |
+|---|---|---|---|---|---|---|
+| ICT alone | 807 | 48.7% | +0.070 | 0.265 | **−0.195** | — |
+| ICT + Confluence score ≥ 0 | 456 | 46.3% | −0.011 | 0.260 | **−0.271** | 43% |
+| ICT + score ≥ 20 | 327 | **50.5%** | +0.045 | 0.249 | **−0.204** | 59% |
+| ICT + score ≥ 40 | 252 | 48.4% | +0.041 | 0.256 | **−0.214** | 69% |
+| ICT + structure agrees | 320 | 50.9% | +0.078 | 0.245 | **−0.167** | 60% |
+| ICT + Fib zone armed | 10 | 60.0% | +0.195 | 0.324 | −0.129 | 99% — n too small |
+| Confluence alone (Fib as vote) | 334 | 40.4% | +0.028 | 0.140 | **−0.112** | — |
+
+**The Confluence score filter destroys value.** Every score-vetoed variant is
+worse than plain ICT. The loosest veto is the worst (−0.271 vs −0.195): the
+trades it threw away were, on average, better than the ones it kept.
+
+**Win rate went up while net went down.** `score ≥ 20` posts the best win rate
+of any ICT variant (50.5% vs 48.7%) and a worse net. Win rate is not the
+objective and optimising it actively misleads here.
+
+**Only market structure helped, and only slightly.** −0.167 vs −0.195. The
+simplest of the seven modules beat the full weighted score — which suggests the
+other six are adding noise to the vote, not information.
+
+**Fee per trade barely moved** (0.245–0.265R across every ICT variant) because
+filtering does not change stop width. That is the finding that matters: **you
+cannot filter your way out of a fee problem.** Selection changes which trades
+you take; it does not change what each one costs.
+
+### What is left to try
+
+Nothing in signal selection. Cost in R = fee% ÷ stop%, so only two levers move
+it, and both are already in "What would actually change the answer" above:
+
+1. **Bigger bars.** 4h/1d stops are multiples wider; the fee is fixed. This is
+   the untested cell for Confluence and the one most likely to matter.
+2. **Lower fees.** Maker-only or a cheaper venue halves every number in the
+   fee column directly.
+
+### 4h / 1d (9 Aug 2026) — the fee mechanism, confirmed
+
+Same 5 crypto pairs, 1000 bars, hold 12, 0.10% round trip. Compare the fee
+column against the 15m/1h table above; that is the whole story.
+
+| engine | n | win% | gross R | **fee R** | **NET R** | 95% CI |
+|---|---|---|---|---|---|---|
+| ICT 2022 | 1019 | 51.3% | +0.082 | **0.036** | **+0.045** | −0.020 … +0.110 |
+| Confluence (Fib as vote) | 546 | 46.7% | +0.031 | **0.020** | **+0.011** | −0.068 … +0.089 |
+| CRT + TBS | 2491 | 44.6% | +0.059 | **0.054** | **+0.005** | −0.050 … +0.060 |
+
+Fee per trade against the same engines at 15m/1h:
+
+| engine | 15m/1h | 4h/1d | change |
+|---|---|---|---|
+| Confluence | 0.140R | 0.020R | **7× cheaper** |
+| ICT | 0.265R | 0.036R | **7× cheaper** |
+| CRT | 0.480R | 0.054R | **9× cheaper** |
+
+**All three engines flipped from negative to positive on net.** ICT −0.195 →
++0.045. CRT −0.514 → +0.005. Confluence −0.112 → +0.011. Gross barely moved;
+the fee column did all of it. Cost in R = fee% ÷ stop%, and wider stops on
+bigger bars shrink the denominator's grip. This is the mechanism the whole
+checklist has been pointing at, now isolated.
+
+**Confluence's advantage over ICT disappeared, as predicted.** Its 15m/1h lead
+was entirely the fee (0.140 vs 0.265). Remove the fee as the deciding term and
+ICT — the better direction-caller, +0.082R gross against +0.031R — moves ahead.
+The prediction was made before the run; it held.
+
+**Nothing clears zero.** All three CIs still cross it. ICT is closest
+(−0.020 … +0.110) and is the only one worth pursuing. Sample size is no longer
+the problem — 546/1019/2491 resolved, all past the 200 bar — statistical
+significance is.
+
+**Caveat on the Confluence row: 71% expired unresolved at hold 12.** Its number
+is mostly "where price was 12 bars later", not its own targets. Least
+trustworthy of the three; re-run it with a longer hold before comparing.
+
+### Status
+
+Not "profitable". **"No longer reliably losing, on the right timeframe."**
+The next step is out-of-sample confirmation on ICT at 4h/1d, not more engines.
+
+---
+
+## ICT 2022 and Confluence REMOVED (9 Aug 2026)
+
+Both engines removed at the user's request. `crt` is now the default; `rules`
+and `llm` remain. Recoverable from git — `ml/ict_signal.py`,
+`ml/ict_structure.py`, `ml/confluence_signal.py`.
+
+Note for the record: ICT was the best-measured engine at the time of removal
+(+0.045R at 4h/1d here, +0.071R OOS in the section above). The 4h/1d and
+ensemble tables remain valid history but are no longer reproducible with
+`ml/measure.py` without restoring those files first.
+
+## CRT and rules mapped on 15m / 1h (9 Aug 2026)
+
+7 instruments × 2 timeframes × 2 engines, 1000 bars/cell, hold 12, 0.10%
+round trip. Full per-cell table in `SIGNAL-CHECKLIST.md`.
+
+| engine | n | win% | gross R | fee R | **NET R** | 95% CI |
+|---|---|---|---|---|---|---|
+| CRT + TBS | 3633 | 38.3% | +0.003 | 0.535 | **−0.532** | −0.579 … −0.485 |
+| rules | 10191 | 34.7% | +0.012 | 0.386 | **−0.375** | −0.401 … −0.348 |
+
+**Not one of the 28 cells is positive after cost.** Best is ETH/USDT 1h rules
+at exactly ±0.000R; worst is ^NSEI 15m CRT at −0.908R. Both engine totals are
+reliably negative on samples far past the 200-signal bar.
+
+**1h beats 15m in every single instrument, both engines, no exceptions.**
+
+**Best win rate and best net are different engines.** CRT wins more often
+(38.3% vs 34.7%) and loses more (−0.532 vs −0.375), because it pays 0.535R per
+trade in fees against 0.386R. Selecting on win rate picks the worse engine.

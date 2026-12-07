@@ -43,6 +43,25 @@
     .lv.t .v{color:#4ade80} .lv.s .v{color:#f87171}
 
     .reason { color:#c3cad5; font-size:13.5px; margin-top:4px; }
+    /* confirmation checklist */
+    .ck { margin-top:16px; border-top:1px solid #262b36; padding-top:13px; }
+    .ck-head { display:flex; align-items:center; gap:9px; margin-bottom:10px; }
+    .ck-v { font-size:11px; font-weight:800; letter-spacing:.5px; padding:3px 9px;
+            border-radius:999px; }
+    .ck-v.ok { background:#0f8f7d; color:#02201c; }
+    .ck-v.caution { background:#c9922e; color:#241703; }
+    .ck-v.no { background:#c74340; color:#25090a; }
+    .ck-v.none { border:1px solid #333a47; color:#7d8698; }
+    .ck-head-t { color:#c3cad5; font-size:13px; }
+    .ck-i { display:flex; gap:9px; padding:6px 0; align-items:flex-start; }
+    .ck-m { flex:none; width:15px; text-align:center; font-weight:700; font-size:12px;
+            line-height:1.5; }
+    .ck-m.pass { color:#26a69a; } .ck-m.warn { color:#e0a33e; }
+    .ck-m.fail { color:#ef5350; } .ck-m.manual { color:#7d8698; }
+    .ck-l { font-size:13px; color:#e6e9ef; }
+    .ck-d { font-size:11.5px; color:#8b93a3; line-height:1.45; margin-top:1px; }
+    .ck-note { margin-top:10px; font-size:11px; color:#7d8698; line-height:1.5;
+               border-top:1px solid #1e222b; padding-top:9px; }
     .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
     .chip { background:#1c2333; border:1px solid #2f3b54; border-radius:99px;
             padding:3px 11px; font-size:11px; color:#8ab4ff; }
@@ -73,8 +92,7 @@
         <option value="1d">1d</option>
       </select>
       <select id="engine" title="Which engine calls the direction">
-        <option value="ict" selected>ICT 2022</option>
-        <option value="crt">CRT + TBS</option>
+        <option value="crt" selected>CRT + TBS</option>
         <option value="rules">Rules engine</option>
         <option value="llm">AI engine</option>
       </select>
@@ -100,6 +118,18 @@
       </div>
       <div class="chips" id="chips"></div>
       <div class="meta" id="meta"></div>
+      <div class="ck hidden" id="ckBox">
+        <div class="ck-head">
+          <span class="ck-v" id="ckV">–</span>
+          <span class="ck-head-t" id="ckH"></span>
+        </div>
+        <div id="ckItems"></div>
+        <div class="ck-note">
+          Thresholds come from measured cells, not opinion — see
+          <code>SIGNAL-CHECKLIST.md</code>. Grey items are yours to confirm;
+          nothing here can check them for you.
+        </div>
+      </div>
     </div>
 
     <div class="card hidden" id="chartCard">
@@ -138,7 +168,7 @@ async function getSignal() {
     });
     const body = await res.json();
     if (!res.ok) throw new Error(body.details || body.error || `HTTP ${res.status}`);
-    render(body.data);
+    render(body.data, body.checklist);
     drawChart(symbol, $('tf').value);
     loadHistory(symbol);
   } catch (e) {
@@ -149,12 +179,12 @@ async function getSignal() {
   }
 }
 
-function render(s) {
+function render(s, ck) {
   $('out').classList.remove('hidden');
   $('side').textContent = s.signal;
   $('side').className = 'side ' + s.signal;
   $('conf').textContent = `${s.confidence}% confidence · ${s.symbol} ${s.timeframe}`;
-  $('eng').textContent = { llm: 'AI engine', ict: 'ICT 2022', crt: 'CRT + TBS', rules: 'rules engine' }[s.engine] || s.engine;
+  $('eng').textContent = { llm: 'AI engine', crt: 'CRT + TBS', rules: 'rules engine' }[s.engine] || s.engine;
   $('reason').textContent = s.reason || '';
   $('entry').textContent  = fmt(s.entry_price);
   $('target').textContent = fmt(s.target_price);
@@ -173,6 +203,24 @@ function render(s) {
   if (s.model_version) bits.push(s.model_version);
   bits.push(new Date().toLocaleTimeString());
   $('meta').textContent = bits.join('  ·  ');
+  renderChecklist(ck);
+}
+
+const CK_MARK = { pass: '\u2713', warn: '!', fail: '\u2715', manual: '\u25a1' };
+
+function renderChecklist(ck) {
+  const box = $('ckBox');
+  if (!ck) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  $('ckV').textContent = { ok: 'TAKE IT', caution: 'CAUTION', no: 'SKIP', none: '—' }[ck.verdict] || ck.verdict;
+  $('ckV').className = 'ck-v ' + ck.verdict;
+  $('ckH').textContent = ck.headline;
+  $('ckItems').innerHTML = (ck.items || []).map(i => `
+    <div class="ck-i">
+      <span class="ck-m ${i.verdict}">${CK_MARK[i.verdict] || '?'}</span>
+      <span><span class="ck-l">${i.label}</span>
+        <div class="ck-d">${i.detail || ''}</div></span>
+    </div>`).join('');
 }
 
 async function loadHistory(symbol) {
