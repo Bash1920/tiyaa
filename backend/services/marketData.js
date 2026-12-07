@@ -63,6 +63,11 @@ const SYMBOL_ALIASES = {
   // to PAXG (24/7, ~0.1% tracking) and keep the futures reachable explicitly.
   XAUUSD: 'PAXGUSDT', XAU: 'PAXGUSDT', GOLD: 'PAXGUSDT', XAUUSDT: 'PAXGUSDT',
   GOLDFUT: 'GC=F', XAUFUT: 'GC=F', GCF: 'GC=F',
+  // TradingView's continuous-futures tickers (COMEX:GC1!, NYMEX:CL1! …). The
+  // "1!" front-month form is not a Yahoo symbol, so without these it fell
+  // through unresolved and 404'd.
+  'GC1!': 'GC=F', 'SI1!': 'SI=F', 'CL1!': 'CL=F', 'BZ1!': 'BZ=F',
+  'NG1!': 'NG=F', 'ES1!': '^GSPC', 'NQ1!': '^NDX', 'YM1!': '^DJI',
   // Silver/oil have no keyless spot feed — these stay on futures, and the
   // integrity monitor flags the basis so it is never silently wrong.
   XAGUSD: 'SI=F', XAG: 'SI=F', SILVER: 'SI=F',

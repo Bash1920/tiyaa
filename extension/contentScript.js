@@ -45,19 +45,44 @@
     const path = location.pathname;
 
     if (host.includes('tradingview.com')) {
-      // Keep the EXCHANGE:SYMBOL form — the backend uses the prefix to route
-      // (e.g. NSE:RELIANCE -> RELIANCE.NS, NSE:NIFTY -> ^NSEI).
-      // /symbols/NSE-RELIANCE/ or /chart/?symbol=NSE%3ARELIANCE
-      const m = path.match(/\/symbols\/([A-Z]+)-([A-Z0-9._]+)/i);
-      if (m) return `${m[1].toUpperCase()}:${m[2].toUpperCase()}`;
+      // Order matters: the most reliable source first. TradingView is a
+      // single-page app, so the URL can be stale after you change symbol from
+      // the toolbar — but when it IS present it carries the EXCHANGE: prefix,
+      // which the backend needs to route NSE:RELIANCE -> RELIANCE.NS and
+      // NSE:NIFTY -> ^NSEI. The DOM has the symbol but usually not the prefix.
+
+      // 1. ?symbol=BINANCE%3ABTCUSDT — has the prefix, trust it most
       const qs = new URLSearchParams(location.search).get('symbol');
       if (qs) return decodeURIComponent(qs).toUpperCase();
-      // Last resort: read it off the tab title. TradingView chart pages put the
-      // LAST PRICE first ("64,433.50 BTCUSD.P — Unnamed — TradingView"), so a
-      // naive leading-token match returns "64" and we end up analysing a
-      // nonexistent instrument. Skip any leading price and require the symbol
-      // to start with a letter.
-      const title = document.title.match(/^(?:[\d.,]+\s+)?([A-Z][A-Z0-9._]{0,9})\b/);
+
+      // 2. /symbols/NSE-RELIANCE/ — also carries the prefix
+      const m = path.match(/\/symbols\/([A-Z]+)-([A-Z0-9._!]+)/i);
+      if (m) return `${m[1].toUpperCase()}:${m[2].toUpperCase()}`;
+
+      // 3. The toolbar / legend. Survives SPA navigation, which the URL does
+      //    not. Pair it with the exchange badge when one is on screen so the
+      //    prefix is not lost.
+      const symSels = ['#header-toolbar-symbol-search',
+                       '[data-name="legend-source-title"]',
+                       '[class*="symbolTitle"]'];
+      for (const sel of symSels) {
+        const t = document.querySelector(sel)?.textContent?.trim().toUpperCase();
+        if (t && /^[A-Z0-9._!:-]{1,20}$/.test(t)) {
+          if (t.includes(':')) return t;
+          const exSels = ['[class*="exchangeTitle"]', '[data-name="legend-source-description"]'];
+          for (const ex of exSels) {
+            const e = document.querySelector(ex)?.textContent?.trim().toUpperCase();
+            if (e && /^[A-Z]{2,12}$/.test(e)) return `${e}:${t}`;
+          }
+          return t;
+        }
+      }
+
+      // 4. Last resort, the tab title. Chart pages put the LAST PRICE first
+      //    ("64,433.50 BTCUSD.P — Unnamed — TradingView"), so a naive leading
+      //    token returns "64" and we analyse a nonexistent instrument. Skip any
+      //    leading price and require the symbol to start with a letter.
+      const title = document.title.match(/^(?:[\d.,]+\s+)?([A-Z][A-Z0-9._!]{0,11})\b/);
       if (title) return title[1];
     }
     if (host.includes('finance.yahoo.com')) {
