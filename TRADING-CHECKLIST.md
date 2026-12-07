@@ -398,3 +398,61 @@ reliably negative on samples far past the 200-signal bar.
 **Best win rate and best net are different engines.** CRT wins more often
 (38.3% vs 34.7%) and loses more (−0.532 vs −0.375), because it pays 0.535R per
 trade in fees against 0.386R. Selecting on win rate picks the worse engine.
+
+---
+
+## 4h / 1d re-measured, with an out-of-sample split (7 Dec 2026)
+
+**The 1d CRT edge did not survive fresh data.** Same harness, same method:
+CRT and rules, 10 instruments (BTC, ETH, SOL, BNB, XRP, DOGE, ADA, LINK, GC=F,
+^NSEI), 1000 bars per cell, hold 12, 0.10% round trip, entry at next-bar open.
+Trades entered after 9 Aug 2026 are reported separately: that is data the
+August run never saw.
+
+```
+python3 ml/measure.py --engines crt,rules --timeframes 4h,1d --hold 12 \
+  --oos-after 2026-08-09 \
+  --symbols "BTC/USDT,ETH/USDT,SOL/USDT,BNB/USDT,XRP/USDT,DOGE/USDT,ADA/USDT,LINK/USDT,GC=F,^NSEI"
+```
+
+| engine | tf | period | n | win% | fee R | **NET R** | 95% CI |
+|---|---|---|---|---|---|---|---|
+| CRT | 4h | before 9 Aug | 525 | 43.8% | 0.150 | −0.024 | −0.153 … +0.105 |
+| CRT | 4h | **after** | 1773 | 43.0% | 0.076 | **−0.106** | −0.164 … −0.047 — reliably negative |
+| CRT | 1d | before 9 Aug | 2160 | 47.0% | 0.036 | +0.025 | −0.031 … +0.082 |
+| **CRT** | **1d** | **after** | **295** | **36.6%** | 0.032 | **−0.172** | **−0.324 … −0.021 — reliably negative** |
+| rules | 4h | before 9 Aug | 1973 | 33.6% | 0.118 | −0.174 | −0.233 … −0.116 |
+| rules | 4h | **after** | 5608 | 36.7% | 0.071 | **−0.051** | −0.086 … −0.016 — reliably negative |
+| rules | 1d | before 9 Aug | 6682 | 37.5% | 0.033 | −0.003 | −0.035 … +0.029 |
+| rules | 1d | **after** | 949 | 36.9% | 0.031 | **−0.009** | −0.095 … +0.078 — break-even |
+
+Pooled over both periods: CRT 4,753 signals, **−0.041R** (CI −0.079 … −0.003);
+rules 15,212 signals, **−0.043R** (CI −0.064 … −0.022). **Both reliably negative.**
+
+### What it says
+
+1. **CRT 1d was the one cell that looked positive, and it failed out of
+   sample.** +0.025R before, −0.172R after, with a CI entirely below zero.
+   This is the fourth backtest in this project to over-promise and be caught
+   only by a split.
+2. **On 1d the fee is no longer the problem.** It costs ~0.03R per trade. Gross
+   is ~+0.02R: the engines do not call direction better than chance. Lower fees
+   or a cheaper venue cannot fix that.
+3. **Rules on 1d is the most stable thing here, and it is break-even.** −0.003R
+   then −0.009R. Stable is not the same as profitable.
+4. **Nothing in Tiyaa has a measured edge after cost on any timeframe.** Treat
+   the Signals page as paper-only research. Per the pattern in DEVELOPMENT.md,
+   the answer is not another engine or filter.
+
+### Changes made
+
+- `backend/services/checklist.js`: 4h/1d cells replaced with this run; the
+  timeframe check now takes the WORSE of the pooled and out-of-sample result,
+  so CRT 1d is a **fail** (was a pass at +0.042R).
+- `ml/measure.py`: loads bars directly from Binance/Yahoo when the
+  `~/algotrader` package is absent (it no longer exists on this machine), drops
+  Yahoo's unfinished last bar, and adds `--oos-after` for the split.
+
+Caveats: ^NSEI 4h is resampled from 60m in UTC 4-hour buckets, so its bar
+boundaries do not match the session; gold is GC=F futures, as in August. Per-cell
+numbers in the checklist are whole-window and unsplit.

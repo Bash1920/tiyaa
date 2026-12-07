@@ -56,8 +56,61 @@ HOLD_USED = [8]                  # set from --hold, for the summary footnotes
 # ---------------------------------------------------------------------------
 # Data — one fetch per pair, shared by every engine
 
+def _http_json(url: str):
+    import json
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
+def _load_direct(symbol: str, timeframe: str, bars: int) -> pd.DataFrame:
+    """Fallback when the algotrader package is not installed: the same keyless
+    sources the backend uses. Binance for "BASE/QUOTE" pairs, Yahoo otherwise.
+    Yahoo has no 4h bar, so 4h is resampled from 60m (UTC buckets)."""
+    if "/" in symbol:
+        pair = symbol.replace("/", "")
+        rows = _http_json("https://api.binance.com/api/v3/klines"
+                          f"?symbol={pair}&interval={timeframe}&limit={min(bars, 1000)}")
+        df = pd.DataFrame(rows, columns=["t", "open", "high", "low", "close", "volume",
+                                         "ct", "q", "n", "tb", "tq", "x"])
+        df.index = pd.to_datetime(df["t"], unit="ms", utc=True)
+        df = df[["open", "high", "low", "close", "volume"]].astype(float)
+        # drop the in-progress bar
+        if len(rows) and rows[-1][6] > time.time() * 1000:
+            df = df.iloc[:-1]
+        return df.tail(bars)
+
+    from urllib.parse import quote
+    interval, rng = {"1h": ("60m", "2y"), "4h": ("60m", "2y"),
+                     "1d": ("1d", "10y"), "15m": ("15m", "60d")}[timeframe]
+    j = _http_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}"
+                   f"?interval={interval}&range={rng}&includePrePost=false")
+    res = j["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    df = pd.DataFrame({k: q[k] for k in ("open", "high", "low", "close", "volume")},
+                      index=pd.to_datetime(res["timestamp"], unit="s", utc=True))
+    df = df.dropna(subset=["close"]).astype(float)
+    if timeframe == "4h":
+        df = df.resample("4h").agg({"open": "first", "high": "max", "low": "min",
+                                    "close": "last", "volume": "sum"}).dropna(subset=["close"])
+    # Yahoo's last row is the live, unfinished bar whenever the market is open.
+    bar = pd.Timedelta({"15m": "15min", "1h": "1h", "4h": "4h", "1d": "1D"}[timeframe])
+    df = df[df.index + bar <= pd.Timestamp.now(tz="UTC")]
+    return df.tail(bars)
+
+
 def load_bars(symbol: str, timeframe: str, bars: int) -> pd.DataFrame:
-    from algotrader.data.sources import get_source
+    try:
+        from algotrader.data.sources import get_source
+    except ImportError:
+        return _load_direct(symbol, timeframe, bars)
 
     source = "crypto" if "/" in symbol else "yahoo"
     days = {"5m": 55, "15m": 55, "30m": 55, "1h": 400, "4h": 700, "1d": 1800}
@@ -82,6 +135,7 @@ class Trade:
     outcome: str = "open"
     r_gross: float = float("nan")
     r_net: float = float("nan")
+    entry_time: object = None
 
 
 def resolve(bars: pd.DataFrame, t: Trade, hold: int) -> Trade:
@@ -208,7 +262,9 @@ def measure(engine: str, symbol: str, timeframe: str, bars_df: pd.DataFrame,
             s, tg = fill - risk, fill + abs(target - entry)
         else:
             s, tg = fill + risk, fill - abs(target - entry)
-        res.trades.append(resolve(bars_df, Trade(side, fill, s, tg, i + 1), hold))
+        t = resolve(bars_df, Trade(side, fill, s, tg, i + 1), hold)
+        t.entry_time = bars_df.index[i + 1]
+        res.trades.append(t)
     return res
 
 
@@ -225,6 +281,9 @@ def main():
     ap.add_argument("--walkforward", action="store_true",
                     help="kept for compatibility; every remaining engine is "
                          "already measured bar-by-bar")
+    ap.add_argument("--oos-after", default=None,
+                    help="YYYY-MM-DD: also report trades entered on/after this date "
+                         "separately (data a previous run never saw)")
     a = ap.parse_args()
     HOLD_USED[0] = a.hold
 
@@ -296,6 +355,27 @@ def main():
             print(f"{'':<12} {'':>8} {100 * exp / len(done):.0f}% expired unresolved — "
                   f"--hold {HOLD_USED[0]} is too short for this engine's targets")
     print("=" * 82)
+
+    if a.oos_after:
+        cut = pd.Timestamp(a.oos_after, tz="UTC")
+        print(f"\nSplit at {a.oos_after} — per engine x timeframe")
+        print(f"{'engine':<8} {'tf':<4} {'period':<8} {'n':>5} {'win%':>6} {'fee R':>7} "
+              f"{'NET R':>8}  95% CI")
+        for eng in engines:
+            for tf in tfs:
+                done = [t for r in results if r.engine == eng and r.timeframe == tf
+                        for t in r.trades if t.outcome in ("TP", "SL", "expired")]
+                for label, part in (("before", [t for t in done if t.entry_time < cut]),
+                                    ("after", [t for t in done if t.entry_time >= cut])):
+                    if len(part) < 2:
+                        print(f"{eng:<8} {tf:<4} {label:<8} {len(part):>5}   too few")
+                        continue
+                    nets = np.array([t.r_net for t in part])
+                    g = np.mean([t.r_gross for t in part])
+                    ci = 1.96 * nets.std(ddof=1) / np.sqrt(len(nets))
+                    print(f"{eng:<8} {tf:<4} {label:<8} {len(part):>5} "
+                          f"{100 * (nets > 0).mean():>5.1f}% {g - nets.mean():>7.3f} "
+                          f"{nets.mean():>+8.3f}  {nets.mean() - ci:+.3f} .. {nets.mean() + ci:+.3f}")
     print("\nA net CI that crosses zero means the result is indistinguishable")
     print("from noise. TRADING-CHECKLIST.md asks for 200+ resolved signals with")
     print("a CI clearing zero before risking money. That bar is the point.\n")

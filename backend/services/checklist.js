@@ -10,7 +10,9 @@
 
 // ---------------------------------------------------------------------------
 // Measured cells: net R after 0.10% round trip, and win rate.
-// 1000 bars/cell, entry next-bar open, 12 bars to resolve, measured 9 Aug 2026.
+// 1000 bars/cell, entry next-bar open, 12 bars to resolve.
+// 15m / 1h measured 9 Aug 2026. 4h / 1d RE-measured 7 Dec 2026 on fresh data
+// (whole 1000-bar window, not split — see TF_TOTALS for the out-of-sample read).
 // A missing cell is UNKNOWN, not neutral — the checklist says so.
 const CELLS = {
   '15m': {
@@ -26,34 +28,37 @@ const CELLS = {
              XRP:[-0.258,33.1], GOLD:[-0.045,42.3], NIFTY:[-0.112,39.2] },
   },
   '4h': {
-    crt:   { BTC:[-0.214,39.5], ETH:[-0.050,40.5], SOL:[-0.084,39.9], BNB:[-0.020,45.0],
-             XRP:[-0.069,38.7], DOGE:[-0.093,39.6], ADA:[-0.224,36.2], LINK:[-0.154,39.5],
-             GOLD:[-0.053,44.4], NIFTY:[-0.495,32.7] },
-    rules: { BTC:[-0.198,32.6], ETH:[-0.094,34.6], SOL:[-0.097,34.3], BNB:[ 0.026,40.2],
-             XRP:[-0.116,35.9], DOGE:[-0.209,31.6], ADA:[-0.081,36.1], LINK:[-0.039,37.3],
-             GOLD:[-0.111,35.1], NIFTY:[-0.107,36.0] },
+    crt:   { BTC:[-0.160,41.0], ETH:[-0.112,42.9], SOL:[-0.189,38.0], BNB:[-0.053,45.4],
+             XRP:[-0.036,43.5], DOGE:[ 0.028,46.9], ADA:[-0.002,46.8], LINK:[ 0.080,49.1],
+             GOLD:[-0.163,38.2], NIFTY:[-0.450,34.0] },
+    rules: { BTC:[-0.218,32.0], ETH:[-0.112,33.9], SOL:[-0.018,37.6], BNB:[-0.228,30.5],
+             XRP:[-0.073,36.2], DOGE:[-0.063,35.9], ADA:[-0.005,38.5], LINK:[ 0.032,39.1],
+             GOLD:[-0.025,38.2], NIFTY:[-0.115,37.2] },
   },
   '1d': {
-    crt:   { BTC:[ 0.114,48.6], ETH:[ 0.219,49.8], SOL:[ 0.060,48.2], BNB:[ 0.041,46.5],
-             XRP:[-0.016,45.6], DOGE:[ 0.093,50.2], ADA:[ 0.049,49.6], LINK:[-0.058,43.2],
-             GOLD:[ 0.059,47.2], NIFTY:[-0.189,38.0] },
-    rules: { BTC:[-0.052,36.0], ETH:[ 0.029,39.4], SOL:[-0.018,36.8], BNB:[ 0.013,38.8],
-             XRP:[-0.081,34.5], DOGE:[ 0.018,39.3], ADA:[-0.016,36.8], LINK:[-0.126,33.2],
-             GOLD:[ 0.015,37.6], NIFTY:[ 0.045,39.4] },
+    crt:   { BTC:[ 0.058,46.9], ETH:[ 0.085,46.6], SOL:[-0.017,44.9], BNB:[ 0.082,48.6],
+             XRP:[-0.053,44.9], DOGE:[-0.022,45.0], ADA:[ 0.013,48.5], LINK:[-0.038,44.7],
+             GOLD:[ 0.068,48.1], NIFTY:[-0.231,37.2] },
+    rules: { BTC:[-0.104,33.6], ETH:[ 0.035,39.7], SOL:[-0.091,34.7], BNB:[-0.001,38.3],
+             XRP:[-0.048,35.9], DOGE:[ 0.053,40.2], ADA:[ 0.028,36.8], LINK:[-0.025,36.1],
+             GOLD:[ 0.107,41.0], NIFTY:[ 0.006,38.0] },
   },
 };
 
 // Timeframe verdicts from the engine totals across all instruments.
+// `oos` = trades entered after 9 Aug 2026, data the August run never saw.
+// Where it exists the verdict uses the WORSE of the two: a backtest that
+// fails on fresh data has not earned a pass.
 const TF_TOTALS = {
   '15m': { crt: -0.532, rules: -0.375,
            note: 'every measured 15m cell is worse than the same instrument at 1h' },
   '1h':  { crt: -0.532, rules: -0.375,
            note: 'both engines reliably negative here; CI entirely below zero' },
-  '4h':  { crt: -0.135, rules: -0.102,
-           note: 'better than 1h, still reliably negative on both engines' },
-  '1d':  { crt:  0.042, rules: -0.017,
-           note: 'the best timeframe measured — CRT turns positive here (+0.042R), '
-               + 'rules does not (-0.017R)' },
+  '4h':  { crt: -0.087, rules: -0.083, oos: { crt: -0.106, rules: -0.051 },
+           note: 'reliably negative on both engines, before and after 9 Aug' },
+  '1d':  { crt:  0.001, rules: -0.004, oos: { crt: -0.172, rules: -0.009 },
+           note: 'CRT looked positive in August (+0.042R) but lost -0.172R on the '
+               + '295 signals since (CI -0.324 .. -0.021); rules is break-even, no edge' },
 };
 
 const FEE_ROUND_TRIP = 0.0010;   // keep in step with ml/measure.py
@@ -106,9 +111,14 @@ function build(sig, symbol, timeframe, engine) {
   const tf = TF_TOTALS[timeframe];
   if (tf && typeof tf[engine] === 'number') {
     const net = tf[engine];
-    const v = net > 0 ? 'pass' : net > -0.15 ? 'warn' : 'fail';
+    const oos = tf.oos?.[engine];
+    const judged = typeof oos === 'number' ? Math.min(net, oos) : net;
+    const v = judged > 0 ? 'pass' : judged > -0.15 ? 'warn' : 'fail';
+    const sgn = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(3)}R`;
     items.push(item('timeframe', `Timeframe ${timeframe} with ${engine}`, v,
-      `${net >= 0 ? '+' : ''}${net.toFixed(3)}R net across all instruments — ${tf.note}`));
+      `${sgn(net)} net across all instruments`
+      + (typeof oos === 'number' ? `, ${sgn(oos)} out-of-sample since 9 Aug` : '')
+      + ` — ${tf.note}`));
   } else {
     items.push(item('timeframe', `Timeframe ${timeframe}`, 'warn', 'never measured'));
   }
@@ -119,7 +129,10 @@ function build(sig, symbol, timeframe, engine) {
     const [net, win] = cell;
     const v = net > 0 ? 'pass' : net > -0.15 ? 'warn' : 'fail';
     items.push(item('cell', `${base} on ${timeframe} with ${engine}`, v,
-      `measured ${net >= 0 ? '+' : ''}${net.toFixed(3)}R net at ${win.toFixed(1)}% win rate`));
+      `measured ${net >= 0 ? '+' : ''}${net.toFixed(3)}R net at ${win.toFixed(1)}% win rate`
+      + (TF_TOTALS[timeframe]?.oos
+        ? ' over the whole window — one instrument, not split; the timeframe line above is the out-of-sample read'
+        : '')));
   } else {
     items.push(item('cell', `${base} on ${timeframe} with ${engine}`, 'warn',
       'this combination was never measured — unknown, not neutral'));
