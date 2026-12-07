@@ -50,6 +50,7 @@
   .yrbar i { position: absolute; top: -4px; width: 3px; height: 14px; background: var(--text); border-radius: 2px; transform: translateX(-50%); }
   .yrlab { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
   .chartwrap { position: relative; }
+  #mtfbox > .card { margin-top: 16px; }
   canvas { display: block; width: 100%; }
   #tip { position: absolute; top: 8px; left: 12px; font: 12px var(--mono); color: var(--muted); pointer-events: none; }
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
@@ -76,6 +77,17 @@
           border-radius: 50%; animation: s 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
   @keyframes s { to { transform: rotate(360deg); } }
   .foot { margin-top: 18px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .tabs { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .tab { background: transparent; color: var(--muted); border: 1px solid var(--line); font-weight: 500; font-size: 12px; padding: 6px 12px; }
+  .tab.on { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+  .tabnote { margin-left: auto; font: 12px var(--mono); color: var(--dim); }
+  .pane[hidden] { display: none; }
+  #tvslot { height: 540px; }
+  .tvblocked { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; color: var(--muted); padding: 20px; }
+  .tvbtns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .tvbtn { display: inline-block; padding: 9px 16px; border-radius: 8px; background: var(--accent); color: #06101f; font-weight: 600; font-size: 13px; border: 0; cursor: pointer; }
+  .tvbtn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+  .tvnote { font-size: 12px; color: var(--warn); margin-bottom: 8px; }
   label.auto { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 </style>
 </head>
@@ -132,6 +144,7 @@ function fvol(v) { if (v == null) return '—'; const a = Math.abs(v);
 
 // ---------- data ----------
 let current = null, timer = null, busy = false;
+let chartTab = localStorage.getItem('tiyaa.chartTab') || 'live';
 
 function readUrl() {
   const p = new URLSearchParams(location.search);
@@ -182,14 +195,13 @@ function render(d) {
         <div class="yrlab"><span>${fp(yr.low)}</span><span>${fp(yr.high)}</span></div></div>` : ''}
     </div>`;
 
-  const chartCard = P.error || !P.chart
-    ? `<div class="card"><h3>Chart · ${esc(TF_NAME[d.primary])}</h3><div class="err">${esc(P.error || 'No chart data')}</div></div>`
-    : `<div class="card"><h3>Chart · ${esc(TF_NAME[d.primary])} · last ${P.chart.close.length} bars</h3>
-        <div class="chartwrap"><canvas id="cv"></canvas><div id="tip"></div></div>
+  const tvSym = tvSymbol(d.symbol, d.resolved, d.source);
+  const tiyaaPane = P.error || !P.chart
+    ? `<div class="err">${esc(P.error || 'No chart data')}</div>`
+    : `<div class="chartwrap"><canvas id="cv"></canvas><div id="tip"></div></div>
         <div class="legend"><span><b style="background:var(--sma20)"></b>SMA 20</span><span><b style="background:var(--sma50)"></b>SMA 50</span>
           <span><b style="background:rgba(90,169,255,.35)"></b>Bollinger 20,2</span>
-          <span><b style="background:var(--up)"></b>Support</span><span><b style="background:var(--down)"></b>Resistance</span><span>Lower pane: RSI 14</span></div></div>`;
-
+          <span><b style="background:var(--up)"></b>Support</span><span><b style="background:var(--down)"></b>Resistance</span><span>Lower pane: RSI 14</span></div>`;
   const rows = d.order.map((tf) => {
     const f = d.frames[tf];
     if (!f || f.error) return `<tr><td class="tf">${esc(TF_NAME[tf] || tf)}</td><td colspan="9" class="muted" style="font-family:inherit">${esc(f?.error || 'no data')}</td></tr>`;
@@ -228,11 +240,156 @@ function render(d) {
       <div class="lv"><span>Position in band (%B)</span><span>${P.volatility.bb_pct_b != null ? (P.volatility.bb_pct_b * 100).toFixed(0) + '%' : '—'}</span></div>
     </div>`;
 
-  $('out').innerHTML = summary + `<div class="grid"><div>${chartCard}${mtf}</div><div class="stack">${side}</div></div>
-    <div class="foot"><span>Descriptive analysis from completed bars. Not a trade signal and not stored in the track record — for Tiyaa's measured signal, use <a href="/">Signals</a>.</span>
-    <span>Updated ${esc(new Date(d.timestamp).toLocaleTimeString())}</span></div>`;
+  // Skeleton is rebuilt only when the symbol or timeframe changes. The live
+  // chart is an iframe, and moving or re-inserting an iframe reloads it — so on
+  // auto-refresh only the panels AROUND the chart are replaced, and your zoom,
+  // drawings and indicators on the TradingView chart survive.
+  const plan = tvPlan(d.symbol, d.resolved, d.primary, d.source);
+  const layoutKey = `${plan.sym}|${plan.interval}|${plan.blocked ? 'x' : ''}`;
+  if (!$('chartcard') || $('out').dataset.key !== layoutKey) {
+    $('out').dataset.key = layoutKey;
+    $('out').innerHTML = `<div id="sum"></div>
+      <div class="grid"><div>
+        <div class="card" id="chartcard">
+          <div class="tabs">
+            <button type="button" class="tab" data-tab="live">Live chart · TradingView</button>
+            <button type="button" class="tab" data-tab="tiyaa">Tiyaa levels · ${esc(TF_NAME[d.primary])}</button>
+            <span class="tabnote" id="tabnote"></span>
+          </div>
+          <div id="pane-live" class="pane">${plan.note && !plan.blocked ? `<div class="tvnote">${esc(plan.note)} <a href="${esc(plan.full)}" target="_blank" rel="noopener">Open ${esc(tvSym)} on TradingView ↗</a></div>` : ''}<div id="tvslot"></div>
+            <div class="note">Live chart by TradingView — draw, add indicators and change timeframe freely; it is not reset by auto-refresh.
+            If it says the symbol is invalid, type it in the chart's own search box (e.g. NSE:RELIANCE). Tiyaa's levels are on the other tab and in the panel →</div></div>
+          <div id="pane-tiyaa" class="pane"></div>
+        </div>
+        <div id="mtfbox"></div>
+      </div><div class="stack" id="sidebox"></div></div>
+      <div class="foot" id="foot"></div>`;
+    tvNode = null;
+    mountTradingView(plan);
+    document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+      chartTab = b.dataset.tab; localStorage.setItem('tiyaa.chartTab', chartTab);
+      showTab(current);
+    }));
+  }
+  $('sum').innerHTML = summary;
+  $('mtfbox').innerHTML = mtf;
+  $('sidebox').innerHTML = side;
+  $('pane-tiyaa').innerHTML = tiyaaPane;
+  $('foot').innerHTML = `<span>Descriptive analysis from completed bars. Not a trade signal and not stored in the track record — for Tiyaa's measured signal, use <a href="/">Signals</a>.</span>
+    <span>Updated ${esc(new Date(d.timestamp).toLocaleTimeString())}</span>`;
+  showTab(d);
+}
 
-  if (P.chart) drawChart(P);
+function showTab(d) {
+  const P = d.frames[d.primary] || {};
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === chartTab));
+  $('pane-live').hidden = chartTab !== 'live';
+  $('pane-tiyaa').hidden = chartTab !== 'tiyaa';
+  const pl = tvPlan(d.symbol, d.resolved, d.primary, d.source);
+  $('tabnote').textContent = chartTab === 'live' ? (pl.blocked ? pl.sym + ' · not embeddable' : pl.sym)
+    : (P.chart ? `last ${P.chart.close.length} completed bars` : '');
+  if (chartTab === 'tiyaa' && P.chart) drawChart(P);
+}
+
+// ---------- TradingView live chart ----------
+// Tiyaa symbol -> TradingView symbol. Order: explicit exchange prefix, known
+// aliases, then patterns on the resolved data-source ticker.
+const TV_ALIAS = {
+  NIFTY: 'NSE:NIFTY', NIFTY50: 'NSE:NIFTY', BANKNIFTY: 'NSE:BANKNIFTY', NIFTYBANK: 'NSE:BANKNIFTY',
+  FINNIFTY: 'NSE:CNXFINANCE', NIFTYIT: 'NSE:CNXIT', MIDCPNIFTY: 'NSE:NIFTY_MID_SELECT',
+  SENSEX: 'BSE:SENSEX',
+  XAUUSD: 'OANDA:XAUUSD', XAU: 'OANDA:XAUUSD', GOLD: 'OANDA:XAUUSD',
+  XAGUSD: 'OANDA:XAGUSD', XAG: 'OANDA:XAGUSD', SILVER: 'OANDA:XAGUSD',
+  USOIL: 'TVC:USOIL', WTIUSD: 'TVC:USOIL', UKOIL: 'TVC:UKOIL',
+  GOLDFUT: 'COMEX:GC1!', XAUFUT: 'COMEX:GC1!',
+  'GC1!': 'COMEX:GC1!', 'SI1!': 'COMEX:SI1!', 'CL1!': 'NYMEX:CL1!', 'BZ1!': 'NYMEX:BB1!',
+  'NG1!': 'NYMEX:NG1!', 'ES1!': 'CME_MINI:ES1!', 'NQ1!': 'CME_MINI:NQ1!', 'YM1!': 'CBOT_MINI:YM1!',
+};
+const TV_RESOLVED = {
+  '^NSEI': 'NSE:NIFTY', '^NSEBANK': 'NSE:BANKNIFTY', '^BSESN': 'BSE:SENSEX', '^CNXFIN': 'NSE:CNXFINANCE',
+  '^CNXIT': 'NSE:CNXIT', '^GSPC': 'SP:SPX', '^NDX': 'NASDAQ:NDX', '^DJI': 'DJ:DJI',
+  'GC=F': 'COMEX:GC1!', 'SI=F': 'COMEX:SI1!', 'CL=F': 'NYMEX:CL1!', 'BZ=F': 'NYMEX:BB1!', 'NG=F': 'NYMEX:NG1!',
+  PAXGUSDT: 'OANDA:XAUUSD',
+};
+function tvSymbol(input, resolved, source) {
+  const raw = String(input || '').toUpperCase().trim();
+  const bare = raw.replace(/\.(P|PERP)$/, '');
+  if (TV_ALIAS[bare.replace(/[-/]/g, '')]) return TV_ALIAS[bare.replace(/[-/]/g, '')];
+  if (/^[A-Z_]+:/.test(bare)) {                      // already EXCHANGE:SYMBOL
+    const [ex, s] = bare.split(':');
+    return TV_ALIAS[s] && (ex === 'NSE' || ex === 'BSE') ? TV_ALIAS[s] : bare;
+  }
+  const r = String(resolved || '').toUpperCase();
+  if (TV_RESOLVED[r]) return TV_RESOLVED[r];
+  // Crypto: the backend routes these to Binance, quoted in USDT.
+  if (source === 'binance' || /USDT$/.test(r)) return `BINANCE:${r.replace(/[-_/]?(USDT|USD)$/, '')}USDT`;
+  if (/\.NS$/.test(r)) return `NSE:${r.slice(0, -3)}`;
+  if (/\.BO$/.test(r)) return `BSE:${r.slice(0, -3)}`;
+  let m;
+  if ((m = /^([A-Z]{6})=X$/.exec(r))) return `FX:${m[1]}`;
+  if ((m = /^([A-Z]{3})=X$/.exec(r))) return `FX_IDC:USD${m[1]}`;
+  return r || raw;                                    // US stocks etc: AAPL
+}
+
+const TV_INTERVAL = { '15m': '15', '1h': '60', '1d': 'D', '1w': 'W' };
+// TradingView's free embed is licensed per exchange. Tested 7 Dec 2026:
+//   crypto, OANDA gold/silver, FX, US stocks  -> live, every interval
+//   BSE stocks and SENSEX                     -> D / W / M only
+//   NSE stocks, NSE indices, NSEIX (GIFT)     -> "only available on TradingView"
+// So NSE stocks fall back to their BSE listing on the daily chart, and NSE
+// indices get a link to the full chart on tradingview.com (the user's own
+// TradingView login carries NSE).
+const NSE_INDEX = new Set(['NIFTY', 'BANKNIFTY', 'CNXFINANCE', 'CNXIT', 'NIFTY_MID_SELECT']);
+function tvPlan(input, resolved, tf, source) {
+  const sym = tvSymbol(input, resolved, source);
+  const [ex, rest] = sym.includes(':') ? sym.split(':') : ['', sym];
+  const intraday = tf === '15m' || tf === '1h';
+  const full = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}`;
+  if (ex === 'NSE' && NSE_INDEX.has(rest)) {
+    return { blocked: true, sym, full,
+      note: `TradingView does not allow ${sym} in embedded charts (NSE data is licensed separately).` };
+  }
+  if (ex === 'NSE') {
+    return { sym: `BSE:${rest}`, interval: 'D', full,
+      note: `NSE is not available in embedded charts, so this is the BSE listing (BSE:${rest}) on the daily chart. Same company; prices track NSE closely.` };
+  }
+  if (ex === 'BSE') {
+    return { sym, interval: intraday ? 'D' : TV_INTERVAL[tf], full,
+      note: intraday ? 'BSE is daily/weekly/monthly only in embedded charts — showing the daily chart.' : '' };
+  }
+  return { sym, interval: TV_INTERVAL[tf] || '60', full, note: '' };
+}
+let tvNode = null;
+function mountTradingView(plan) {
+  const slot = $('tvslot');
+  if (!slot) return;
+  if (plan.blocked) {
+    slot.innerHTML = `<div class="tvblocked">
+        <div>${esc(plan.note)}</div>
+        <div class="tvbtns"><a class="tvbtn" href="${esc(plan.full)}" target="_blank" rel="noopener">Open ${esc(plan.sym)} live on TradingView ↗</a>
+        <button type="button" class="tvbtn ghost" id="toTiyaa">Show Tiyaa chart here</button></div>
+        <div class="note">The TradingView link opens your own TradingView account, which has NSE data.</div></div>`;
+    $('toTiyaa').onclick = () => { chartTab = 'tiyaa'; localStorage.setItem('tiyaa.chartTab', chartTab); showTab(current); };
+    return;
+  }
+  tvNode = document.createElement('div');
+  tvNode.className = 'tradingview-widget-container';
+  tvNode.style.height = '100%';
+  tvNode.style.width = '100%';
+  tvNode.innerHTML = '<div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>';
+  const s = document.createElement('script');
+  s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+  s.async = true;
+  s.textContent = JSON.stringify({
+    autosize: true, symbol: plan.sym, interval: plan.interval,
+    timezone: 'Asia/Kolkata', theme: 'dark', style: '1', locale: 'en',
+    backgroundColor: '#121826', gridColor: 'rgba(36,48,73,0.6)',
+    allow_symbol_change: true, hide_side_toolbar: false, withdateranges: true,
+    details: false, calendar: false, support_host: 'https://www.tradingview.com',
+    studies: ['STD;RSI'],
+  });
+  tvNode.appendChild(s);
+  slot.appendChild(tvNode);
 }
 
 function levelsHtml(f) {
