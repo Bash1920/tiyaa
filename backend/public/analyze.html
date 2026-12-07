@@ -88,6 +88,30 @@
   .tvbtn { display: inline-block; padding: 9px 16px; border-radius: 8px; background: var(--accent); color: #06101f; font-weight: 600; font-size: 13px; border: 0; cursor: pointer; }
   .tvbtn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
   .tvnote { font-size: 12px; color: var(--warn); margin-bottom: 8px; }
+  #fnobox > .card { margin-top: 16px; }
+  .fnohead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .fnohead h3 { margin: 0; }
+  .fnohead select { padding: 5px 8px; font-size: 12px; }
+  .fnohead .sub { margin-left: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .tile .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+  .tile .v { font: 600 16px var(--mono); margin-top: 2px; }
+  .tile .s { font: 11px var(--mono); color: var(--muted); }
+  .fnocols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin-bottom: 14px; }
+  @media (max-width: 1000px) { .fnocols { grid-template-columns: 1fr; } }
+  table.chain td, table.chain th { padding: 5px 6px; text-align: right; font-size: 12px; }
+  table.chain th.side { text-align: center; color: var(--muted); }
+  table.chain td.k { text-align: center; font-weight: 700; background: var(--panel2); }
+  table.chain tr.atm td { border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+  table.chain td.itm { background: rgba(242,184,75,.06); }
+  table.chain td.oi { position: relative; }
+  table.chain td.oi i { position: absolute; top: 3px; bottom: 3px; opacity: .22; border-radius: 2px; }
+  table.chain td.oi.ce i { right: 0; background: var(--down); }
+  table.chain td.oi.pe i { left: 0; background: var(--up); }
+  table.chain td.oi span { position: relative; }
+  table.chain tr.spot td { padding: 0; height: 2px; background: var(--accent); border: 0; }
+  td.stale { color: var(--dim); }
   label.auto { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 </style>
 </head>
@@ -97,7 +121,7 @@
   <form id="f" autocomplete="off">
     <input id="sym" list="symlist" placeholder="Any symbol: NSE:RELIANCE, NIFTY, BTCUSD, XAUUSD, EURUSD, AAPL" spellcheck="false">
     <select id="tf" title="Chart timeframe">
-      <option value="15m">15m</option><option value="1h" selected>1h</option>
+      <option value="5m">5m</option><option value="15m">15m</option><option value="1h" selected>1h</option>
       <option value="1d">1D</option><option value="1w">1W</option>
     </select>
     <button type="submit">Analyze</button>
@@ -115,6 +139,8 @@
 <script>
 const SUGGEST = [
   ['NIFTY','Nifty 50'],['BANKNIFTY','Nifty Bank'],['FINNIFTY','Nifty Fin Service'],['SENSEX','BSE Sensex'],
+  ['MIDCPNIFTY','Nifty Midcap Select'],
+  ['BTCUSD.P','Delta Exchange BTC perpetual'],['ETHUSD.P','Delta Exchange ETH perpetual'],['SOLUSD.P','Delta Exchange SOL perpetual'],
   ['NSE:RELIANCE','Reliance'],['NSE:HDFCBANK','HDFC Bank'],['NSE:TCS','TCS'],['NSE:INFY','Infosys'],
   ['NSE:ICICIBANK','ICICI Bank'],['NSE:SBIN','SBI'],['NSE:TATAMOTORS','Tata Motors'],['NSE:ITC','ITC'],
   ['BTCUSD','Bitcoin'],['ETHUSD','Ethereum'],['SOLUSD','Solana'],
@@ -122,8 +148,8 @@ const SUGGEST = [
   ['EURUSD','EUR/USD'],['INR=X','USD/INR'],['GBPUSD','GBP/USD'],
   ['AAPL','Apple'],['NVDA','Nvidia'],['TSLA','Tesla'],
 ];
-const CHIPS = ['NIFTY','BANKNIFTY','NSE:RELIANCE','NSE:HDFCBANK','BTCUSD','XAUUSD','EURUSD','AAPL'];
-const TF_NAME = { '15m':'15m', '1h':'1H', '1d':'1D', '1w':'1W' };
+const CHIPS = ['NIFTY','BANKNIFTY','SENSEX','NSE:RELIANCE','BTCUSD.P','BTCUSD','XAUUSD','EURUSD','AAPL'];
+const TF_NAME = { '5m':'5m', '15m':'15m', '1h':'1H', '1d':'1D', '1w':'1W' };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -164,6 +190,7 @@ async function run(quiet = false) {
     const d = await r.json();
     if (!d.success) throw new Error(`${d.error}${d.details ? ' — ' + d.details : ''}${d.hint ? '. ' + d.hint : ''}`);
     current = d; writeUrl(s, tf); render(d);
+    loadFno(s);
     document.title = `${d.canonical || s} · Tiyaa Analyze`;
   } catch (e) {
     if (!quiet) $('out').innerHTML = `<div class="err">${esc(e.message)}</div>`;
@@ -263,8 +290,10 @@ function render(d) {
         </div>
         <div id="mtfbox"></div>
       </div><div class="stack" id="sidebox"></div></div>
+      <div id="fnobox"></div>
       <div class="foot" id="foot"></div>`;
     tvNode = null;
+    fno = null;
     mountTradingView(plan, d.source);
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
       chartTab = b.dataset.tab; localStorage.setItem('tiyaa.chartTab', chartTab);
@@ -291,6 +320,119 @@ function showTab(d) {
   if (chartTab === 'tiyaa' && P.chart) drawChart(P);
 }
 
+// ---------- Futures & options ----------
+// Loaded after the main analysis, from /api/v1/fno (Upstox data, free, no
+// login). Descriptive only: what the futures and option chain show, no score.
+let fno = null;
+let fnoExpiry = {};                                  // underlying -> chosen expiry
+let fnoStrikes = +localStorage.getItem('tiyaa.fnoStrikes') || 12;
+const f2 = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fsg = (v, d = 2) => v == null ? '—' : `${v > 0 ? '+' : ''}${f2(v, d)}`;
+const fint = (v) => v == null ? '—' : `${v > 0 ? '+' : ''}${fvol(v)}`;
+
+async function loadFno(s) {
+  const box = $('fnobox');
+  if (!box) return;
+  const und = fno?.underlying;
+  const exp = (und && fnoExpiry[und]) || '';
+  try {
+    const r = await fetch(`/api/v1/fno/${encodeURIComponent(s)}?strikes=${fnoStrikes}${exp ? `&expiry=${exp}` : ''}`);
+    const d = await r.json();
+    if (!d.available) { box.innerHTML = ''; fno = null; return; }
+    fno = d;
+    renderFno(d);
+  } catch (e) {
+    box.innerHTML = `<div class="card"><h3>Futures &amp; options</h3><div class="muted">F&amp;O data unavailable: ${esc(e.message)}</div></div>`;
+  }
+}
+
+function renderFno(d) {
+  const S = d.summary;
+  const tile = (k, v, sub = '', c = '') => `<div class="tile"><div class="k">${k}</div><div class="v ${c}">${v}</div><div class="s">${sub}</div></div>`;
+  const near = d.futures[0];
+  const tiles = [
+    tile('Spot', f2(d.spot), d.spot_time ? new Date(d.spot_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''),
+    near ? tile(`Future · ${near.expiry.slice(5)}`, f2(near.ltp), `basis ${fsg(near.basis)} (${fpct(near.basis_pct)})`) : '',
+    tile('PCR (OI)', S.pcr != null ? S.pcr.toFixed(2) : '—', `put ${fvol(S.pe_oi)} / call ${fvol(S.ce_oi)}`, S.pcr == null ? '' : S.pcr > 1 ? 'up' : 'down'),
+    tile('Max pain', f2(S.max_pain, 0), d.spot ? `${fsg(S.max_pain - d.spot, 0)} from spot` : ''),
+    tile('Call OI wall', S.ce_wall ? f2(S.ce_wall.strike, 0) : '—', S.ce_wall ? `${fvol(S.ce_wall.oi)} OI · resistance by OI` : '', 'down'),
+    tile('Put OI wall', S.pe_wall ? f2(S.pe_wall.strike, 0) : '—', S.pe_wall ? `${fvol(S.pe_wall.oi)} OI · support by OI` : '', 'up'),
+    tile('ATM IV', S.atm_iv != null ? S.atm_iv.toFixed(1) + '%' : '—', `ATM ${f2(d.atm, 0)}`),
+    tile('Expected move', S.atm_straddle != null ? '±' + f2(S.atm_straddle) : '—', S.expected_move_pct != null ? `±${S.expected_move_pct.toFixed(2)}% by ${d.expiry.slice(5)} (straddle)` : ''),
+  ].join('');
+
+  const futRows = d.futures.map((f) => `<tr><td class="tf">${esc(f.expiry)}</td><td>${f2(f.ltp)}</td>
+      <td class="${cls(f.change)}">${fsg(f.change)} <span class="muted">${fpct(f.change_pct)}</span></td>
+      <td>${fsg(f.basis)} <span class="muted">${fpct(f.basis_pct)}</span></td>
+      <td>${fvol(f.oi)}</td><td class="${cls(f.oi_change)}">${fint(f.oi_change)} <span class="muted">${fpct(f.oi_change_pct, 1)}</span></td>
+      <td>${f.buildup ? `<span class="${/long build|short cov/.test(f.buildup) ? 'up' : 'down'}">${esc(f.buildup)}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${fvol(f.volume)}</td><td class="muted">${f.days_to_expiry}d</td></tr>`).join('');
+
+  const reads = [];
+  if (S.ce_wall) reads.push(`Highest <b>call</b> OI at <b>${f2(S.ce_wall.strike, 0)}</b> (${fvol(S.ce_wall.oi)}) — call writers' line, read as resistance.`);
+  if (S.pe_wall) reads.push(`Highest <b>put</b> OI at <b>${f2(S.pe_wall.strike, 0)}</b> (${fvol(S.pe_wall.oi)}) — put writers' line, read as support.`);
+  if (S.ce_most_added || S.pe_most_added) reads.push(`Most OI added in the session: ${S.ce_most_added ? `calls at ${f2(S.ce_most_added.strike, 0)} (+${fvol(S.ce_most_added.oi_change)})` : 'no call strike added OI'}, ${S.pe_most_added ? `puts at ${f2(S.pe_most_added.strike, 0)} (+${fvol(S.pe_most_added.oi_change)})` : 'no put strike added OI'}.`);
+  if (S.pcr != null) reads.push(`PCR ${S.pcr.toFixed(2)} across the ${S.strikes_shown} strikes shown — ${S.pcr > 1 ? 'more puts than calls open' : 'more calls than puts open'}. Session OI change: calls ${fint(S.ce_oi_change)}, puts ${fint(S.pe_oi_change)}.`);
+  if (S.atm_straddle != null) reads.push(`Option prices imply about <b>±${f2(S.atm_straddle)}</b> (±${S.expected_move_pct.toFixed(2)}%) by expiry on ${esc(d.expiry)}: ${f2(d.spot - S.atm_straddle)} – ${f2(d.spot + S.atm_straddle)}.`);
+  if (near?.buildup) reads.push(`Near-month future: <b>${esc(near.buildup)}</b> (price ${fsg(near.change)}, OI ${fint(near.oi_change)}).`);
+
+  const maxOI = Math.max(1, ...d.chain.flatMap((r) => [r.CE?.oi || 0, r.PE?.oi || 0]));
+  const oiCell = (q, side) => q ? `<td class="oi ${side}"><i style="width:${(q.oi / maxOI * 100).toFixed(1)}%"></i><span>${fvol(q.oi)}</span></td>` : '<td class="muted">—</td>';
+  const cells = (q, side, itm) => {
+    if (!q) return side === 'ce' ? '<td class="muted">—</td>'.repeat(7) : '<td class="muted">—</td>'.repeat(7);
+    const st = q.stale ? ' stale' : '';
+    const ic = itm ? ' itm' : '';
+    const parts = {
+      oi: oiCell(q, side).replace('class="oi', `class="oi${ic}`),
+      oic: `<td class="${cls(q.oi_change)}${ic}">${fint(q.oi_change)}</td>`,
+      vol: `<td class="${ic}">${fvol(q.volume)}</td>`,
+      iv: `<td class="${ic}${st}">${q.iv != null ? q.iv.toFixed(1) : '—'}</td>`,
+      dl: `<td class="muted${ic}">${q.delta != null ? q.delta.toFixed(2) : '—'}</td>`,
+      ltp: `<td class="${ic}${st}" title="${q.stale ? 'last traded ' + esc(q.date) : ''}"><b>${f2(q.ltp)}</b></td>`,
+      chg: `<td class="${cls(q.change)}${ic}">${fsg(q.change)}</td>`,
+    };
+    const order = side === 'ce' ? ['oi', 'oic', 'vol', 'iv', 'dl', 'ltp', 'chg'] : ['chg', 'ltp', 'dl', 'iv', 'vol', 'oic', 'oi'];
+    return order.map((k) => parts[k]).join('');
+  };
+  let spotDone = false;
+  const rows = d.chain.map((r) => {
+    let pre = '';
+    if (!spotDone && d.spot != null && r.strike > d.spot) { pre = `<tr class="spot"><td colspan="15" title="spot ${f2(d.spot)}"></td></tr>`; spotDone = true; }
+    return pre + `<tr class="${r.strike === d.atm ? 'atm' : ''}">${cells(r.CE, 'ce', r.strike < d.spot)}<td class="k">${f2(r.strike, 0)}</td>${cells(r.PE, 'pe', r.strike > d.spot)}</tr>`;
+  }).join('');
+
+  const expOpts = d.expiries.slice(0, 12).map((e) => `<option value="${e}" ${e === d.expiry ? 'selected' : ''}>${e}</option>`).join('');
+  const strikeOpts = [6, 10, 12, 15, 20, 30].map((n) => `<option value="${n}" ${n === fnoStrikes ? 'selected' : ''}>±${n} strikes</option>`).join('');
+
+  $('fnobox').innerHTML = `<div class="card">
+    <div class="fnohead"><h3>Futures &amp; options · ${esc(d.underlying)}</h3>
+      <select id="fnoexp" title="Option expiry">${expOpts}</select>
+      <select id="fnostr" title="Strikes around ATM">${strikeOpts}</select>
+      <span class="sub">${esc(d.days_to_expiry)}d to expiry · lot ${esc(d.lot)} · session ${esc(d.session || '—')} · Upstox</span></div>
+    <div class="tiles">${tiles}</div>
+    <div class="fnocols">
+      <div><h3>Futures</h3><div class="scroll"><table><thead><tr><th>Expiry</th><th>LTP</th><th>Change</th><th>Basis</th><th>OI</th><th>OI chg</th><th>Build-up</th><th>Volume</th><th></th></tr></thead>
+        <tbody>${futRows}</tbody></table></div></div>
+      <div><h3>What the F&amp;O data says</h3><ul class="reads">${reads.map((x) => `<li>${x}</li>`).join('')}</ul></div>
+    </div>
+    <h3>Option chain · ${esc(d.expiry)}</h3>
+    <div class="scroll"><table class="chain"><thead>
+      <tr><th class="side" colspan="7">CALLS</th><th></th><th class="side" colspan="7">PUTS</th></tr>
+      <tr><th>OI</th><th>OI chg</th><th>Volume</th><th>IV</th><th>Δ</th><th>LTP</th><th>Chg</th><th style="text-align:center">Strike</th>
+          <th>Chg</th><th>LTP</th><th>Δ</th><th>IV</th><th>Volume</th><th>OI chg</th><th>OI</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    <div class="note">Day's last traded prices and open interest (in units) from Upstox's free daily candles; OI change is against the previous session.
+      IV and delta are worked out here (Black-76 on the put–call-parity forward); grey prices did not trade in the latest session and get no IV.
+      Shaded cells are in the money; the blue line marks spot. PCR, walls and max pain use only the strikes shown. Descriptive, not a trade signal.</div>
+  </div>`;
+}
+
+document.addEventListener('change', (e) => {
+  if (!fno) return;
+  if (e.target.id === 'fnoexp') { fnoExpiry[fno.underlying] = e.target.value; loadFno(current.symbol); }
+  if (e.target.id === 'fnostr') { fnoStrikes = +e.target.value; localStorage.setItem('tiyaa.fnoStrikes', fnoStrikes); loadFno(current.symbol); }
+});
+
 // ---------- TradingView live chart ----------
 // Tiyaa symbol -> TradingView symbol. Order: explicit exchange prefix, known
 // aliases, then patterns on the resolved data-source ticker.
@@ -313,6 +455,12 @@ const TV_RESOLVED = {
 };
 function tvSymbol(input, resolved, source) {
   const raw = String(input || '').toUpperCase().trim();
+  // Delta Exchange perpetuals: TradingView lists them as DELTAIN:BTCUSD.P.
+  // A bare ".P" symbol is how Delta quotes them, so it means Delta here; an
+  // explicit other exchange (BINANCE:BTCUSDT.P) is kept as typed, suffix and all.
+  const dm = /^(?:(DELTA|DELTAIN|DELTAEX):)?([A-Z0-9]+?)(USDT|USD)?\.(P|PERP)$/.exec(raw.replace(/[-/]/g, ''));
+  if (dm) return `DELTAIN:${dm[2]}USD.P`;
+  if (/^[A-Z_]+:.+\.(P|PERP)$/.test(raw)) return raw.replace(/\.PERP$/, '.P');
   const bare = raw.replace(/\.(P|PERP)$/, '');
   if (TV_ALIAS[bare.replace(/[-/]/g, '')]) return TV_ALIAS[bare.replace(/[-/]/g, '')];
   if (/^[A-Z_]+:/.test(bare)) {                      // already EXCHANGE:SYMBOL
@@ -331,7 +479,7 @@ function tvSymbol(input, resolved, source) {
   return r || raw;                                    // US stocks etc: AAPL
 }
 
-const TV_INTERVAL = { '15m': '15', '1h': '60', '1d': 'D', '1w': 'W' };
+const TV_INTERVAL = { '5m': '5', '15m': '15', '1h': '60', '1d': 'D', '1w': 'W' };
 // TradingView's free embed is licensed per exchange. Tested 7 Dec 2026:
 //   crypto, OANDA gold/silver, FX, US stocks  -> live, every interval
 //   BSE stocks and SENSEX                     -> D / W / M only
@@ -343,7 +491,7 @@ const NSE_INDEX = new Set(['NIFTY', 'BANKNIFTY', 'CNXFINANCE', 'CNXIT', 'NIFTY_M
 function tvPlan(input, resolved, tf, source) {
   const sym = tvSymbol(input, resolved, source);
   const [ex, rest] = sym.includes(':') ? sym.split(':') : ['', sym];
-  const intraday = tf === '15m' || tf === '1h';
+  const intraday = tf === '5m' || tf === '15m' || tf === '1h';
   const full = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}`;
   if (ex === 'NSE' && NSE_INDEX.has(rest)) {
     return { blocked: true, sym, full,
@@ -362,7 +510,7 @@ function tvPlan(input, resolved, tf, source) {
 let tvNode = null;
 // Where the Tiyaa-side candles came from (marketData.js picks; a fallback shows
 // as yahoo).
-const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE exchange data)', binance: 'Binance', yahoo: 'Yahoo' };
+const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE exchange data)', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
 function mountTradingView(plan, source) {
   const slot = $('tvslot');
   if (!slot) return;

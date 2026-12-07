@@ -1,5 +1,6 @@
 // Live OHLCV from two free, keyless sources:
 //   - Binance  (crypto, e.g. BTC-USD): genuinely live klines, no rate hassle
+//   - Delta    (Delta Exchange India perpetuals, e.g. BTCUSD.P): free, no login
 //   - Upstox   (NSE/BSE stocks and indices): free exchange candles, no login
 //   - Yahoo    (stocks/indices/futures): everything else, and the fallback
 // Normalizes to {time(ms), open, high, low, close, volume}.
@@ -186,6 +187,41 @@ async function fetchFromBinance(symbol, timeframe, limit) {
   }));
 }
 
+// Delta Exchange India perpetuals. TradingView spells them DELTAIN:BTCUSD.P
+// and Delta itself quotes them as BTCUSD.P, so a ".P" symbol (with no other
+// exchange named) or a DELTA prefix means Delta. Its price sits a few tenths
+// of a percent from Binance's, which is enough to put levels in the wrong
+// place on a Delta chart — so these read Delta's own candles.
+const DELTA_INTERVALS = new Set(['1m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '1d', '1w']);
+function deltaProduct(symbol) {
+  const raw = String(symbol).toUpperCase().replace(/[-/]/g, '');
+  const m = /^(?:(DELTA|DELTAIN|DELTAEX):)?([A-Z0-9]+?)(USDT|USD)?(\.P|\.PERP)?$/.exec(raw);
+  if (!m || /^[A-Z]+:/.test(raw) && !m[1]) return null;
+  if (!m[1] && !m[4]) return null;              // plain BTCUSD stays on Binance
+  return `${m[2]}USD`;
+}
+
+async function fetchFromDelta(product, timeframe, limit) {
+  if (!DELTA_INTERVALS.has(timeframe)) throw new Error(`Delta has no "${timeframe}" bar`);
+  const barMs = TF_MS[timeframe];
+  const end = Math.floor(Date.now() / 1000);
+  const start = end - Math.ceil(((limit + 5) * barMs) / 1000);
+  const url = `https://api.india.delta.exchange/v2/history/candles?resolution=${timeframe}` +
+    `&symbol=${encodeURIComponent(product)}&start=${start}&end=${end}`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.success) throw new Error(`Delta HTTP ${res.status} for ${product}`);
+  const rows = (body.result || []).slice().sort((a, b) => a.time - b.time);
+  if (!rows.length) throw new Error(`no Delta candles for ${product}`);
+  const candles = rows.map((r) => ({
+    time: r.time * 1000, open: +r.open, high: +r.high, low: +r.low, close: +r.close, volume: +r.volume || 0,
+  }));
+  // Drop the forming bar, as for every other feed.
+  const now = Date.now();
+  const done = candles.filter((c) => c.time + barMs <= now);
+  return done.length ? done : candles;
+}
+
 async function fetchFromYahoo(symbol, timeframe, limit) {
   const interval = YAHOO_INTERVAL[timeframe];
   if (!interval) {
@@ -231,7 +267,8 @@ async function fetchFromYahoo(symbol, timeframe, limit) {
 
 // Which feed serves a resolved symbol first. Indian instruments go to Upstox
 // (free, no login) unless INDIA_DATA=yahoo; Yahoo stays the fallback.
-function primarySource(resolved) {
+function primarySource(resolved, symbol = null) {
+  if (symbol && deltaProduct(symbol)) return 'delta';
   if (isCrypto(resolved)) return 'binance';
   if (upstox.enabled() && upstox.isIndian(resolved)) return 'upstox';
   return 'yahoo';
@@ -241,10 +278,12 @@ function primarySource(resolved) {
 // fallback that is not the primary one, and the dashboard should show it.
 async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
   const resolved = resolveSymbol(symbol);
-  const primary = primarySource(resolved);
+  const primary = primarySource(resolved, symbol);
+  const fallbacks = primary === 'delta' ? ['binance', 'yahoo'] : primary === 'yahoo' ? [] : ['yahoo'];
+  const keyFor = (src) => `${src}:${src === 'delta' ? deltaProduct(symbol) : resolved}:${timeframe}`;
 
-  for (const src of [primary, 'yahoo']) {
-    const hit = cache.get(`${src}:${resolved}:${timeframe}`);
+  for (const src of [primary, ...fallbacks]) {
+    const hit = cache.get(keyFor(src));
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
       return { candles: hit.candles.slice(-limit), source: src };
     }
@@ -253,21 +292,29 @@ async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
   // Always fetch a generous set so a small request can't cache-poison a later
   // larger one (the rules engine needs ~200 candles regardless of the caller).
   const fetchN = Math.max(limit, 300);
+  const fetchers = {
+    delta: () => fetchFromDelta(deltaProduct(symbol), timeframe, fetchN),
+    binance: () => fetchFromBinance(resolved, timeframe, fetchN),
+    upstox: () => upstox.fetchCandles(resolved, timeframe, fetchN),
+    yahoo: () => fetchFromYahoo(resolved, timeframe, fetchN),
+  };
+  // Delta or Binance unreachable, or Upstox refusing: fall back down the list.
   let candles;
-  let source = primary;
-  try {
-    if (primary === 'binance') candles = await fetchFromBinance(resolved, timeframe, fetchN);
-    else if (primary === 'upstox') candles = await upstox.fetchCandles(resolved, timeframe, fetchN);
-    else candles = await fetchFromYahoo(resolved, timeframe, fetchN);
-  } catch (e) {
-    // Binance unreachable/geoblocked, or Upstox refusing: fall back to Yahoo.
-    if (primary === 'yahoo') throw e;
-    if (primary === 'upstox') console.warn(`Upstox failed for ${resolved} ${timeframe}, using Yahoo: ${e.message}`);
-    candles = await fetchFromYahoo(resolved, timeframe, fetchN);
-    source = 'yahoo';
+  let source;
+  let lastErr;
+  for (const src of [primary, ...fallbacks]) {
+    try {
+      candles = await fetchers[src]();
+      source = src;
+      break;
+    } catch (e) {
+      lastErr = e;
+      if (src !== 'yahoo') console.warn(`${src} failed for ${symbol} ${timeframe}: ${e.message}`);
+    }
   }
+  if (!candles) throw lastErr;
 
-  cache.set(`${source}:${resolved}:${timeframe}`, { at: Date.now(), candles });
+  cache.set(keyFor(source), { at: Date.now(), candles });
   try { db.storeCandles(symbol, timeframe, candles, source); } catch (e) {
     console.error('candle store failed:', e.message);
   }

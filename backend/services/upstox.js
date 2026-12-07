@@ -57,53 +57,72 @@ function enabled() {
 
 // ---------------------------------------------------------------- instruments
 
-let equities = null;      // Map "NSE:RELIANCE" -> "NSE_EQ|INE002A01018"
+let instruments = null;   // { eq: Map "NSE:RELIANCE" -> key, fo: [row, ...] }
 let loading = null;
 
+// F&O row, kept compact because there are ~45k of them:
+//   [underlying, exchange, type (FUT|CE|PE), expiryMs, strike, lotSize, key]
+// Only index and stock derivatives; currency and commodity contracts are left out.
 async function downloadInstruments() {
-  const map = {};
+  const eq = {};
+  const fo = [];
   for (const ex of ['NSE', 'BSE']) {
     const res = await fetch(INSTRUMENTS_URL(ex));
     if (!res.ok) throw new Error(`Upstox instrument list HTTP ${res.status}`);
     const rows = JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())));
     for (const r of rows) {
-      if (r.segment !== `${ex}_EQ` || !r.trading_symbol || !r.instrument_key) continue;
-      const k = `${ex}:${r.trading_symbol.toUpperCase()}`;
-      // NSE lists the same symbol in several series; the EQ series is the one
-      // that trades normally and matches Yahoo's .NS ticker.
-      if (map[k] && ex === 'NSE' && r.instrument_type !== 'EQ') continue;
-      map[k] = r.instrument_key;
+      if (!r.instrument_key) continue;
+      if (r.segment === `${ex}_EQ` && r.trading_symbol) {
+        const k = `${ex}:${r.trading_symbol.toUpperCase()}`;
+        // NSE lists the same symbol in several series; the EQ series is the
+        // one that trades normally and matches Yahoo's .NS ticker.
+        if (eq[k] && ex === 'NSE' && r.instrument_type !== 'EQ') continue;
+        eq[k] = r.instrument_key;
+      } else if (r.segment === `${ex}_FO` && ['INDEX', 'EQUITY'].includes(r.underlying_type)
+                 && ['FUT', 'CE', 'PE'].includes(r.instrument_type) && r.underlying_symbol) {
+        fo.push([r.underlying_symbol.toUpperCase(), ex, r.instrument_type, r.expiry,
+          r.strike_price || 0, r.lot_size || 1, r.instrument_key]);
+      }
     }
   }
-  return map;
+  return { v: 2, eq, fo };
 }
 
-async function loadEquities() {
-  if (equities) return equities;
+function readInstrumentFile() {
+  const j = JSON.parse(fs.readFileSync(INSTRUMENTS_FILE, 'utf8'));
+  if (j.v !== 2) throw new Error('old instrument cache format');
+  return { eq: new Map(Object.entries(j.eq)), fo: j.fo };
+}
+
+async function loadInstruments() {
+  if (instruments) return instruments;
   if (loading) return loading;
   loading = (async () => {
     try {
       const st = fs.statSync(INSTRUMENTS_FILE);
       if (Date.now() - st.mtimeMs < INSTRUMENTS_MAX_AGE_MS) {
-        equities = new Map(Object.entries(JSON.parse(fs.readFileSync(INSTRUMENTS_FILE, 'utf8'))));
-        return equities;
+        instruments = readInstrumentFile();
+        instruments.loadedAt = st.mtimeMs;
+        return instruments;
       }
-    } catch { /* no cache yet */ }
+    } catch { /* no cache yet, or old format */ }
     try {
-      const map = await downloadInstruments();
-      fs.writeFileSync(INSTRUMENTS_FILE, JSON.stringify(map));
-      equities = new Map(Object.entries(map));
+      const fresh = await downloadInstruments();
+      fs.writeFileSync(INSTRUMENTS_FILE, JSON.stringify(fresh));
+      instruments = { eq: new Map(Object.entries(fresh.eq)), fo: fresh.fo, loadedAt: Date.now() };
     } catch (e) {
       // A stale list beats none: listings change slowly.
-      try {
-        equities = new Map(Object.entries(JSON.parse(fs.readFileSync(INSTRUMENTS_FILE, 'utf8'))));
-      } catch {
-        throw e;
-      }
+      try { instruments = readInstrumentFile(); } catch { throw e; }
     }
-    return equities;
+    return instruments;
   })().finally(() => { loading = null; });
   return loading;
+}
+
+// Drop the in-memory list once a day so new expiries appear without a restart.
+async function freshInstruments() {
+  if (instruments && Date.now() - (instruments.loadedAt || 0) > INSTRUMENTS_MAX_AGE_MS) instruments = null;
+  return loadInstruments();
 }
 
 // Yahoo-style resolved symbol (^NSEI, RELIANCE.NS, RELIANCE.BO) -> Upstox key,
@@ -113,8 +132,8 @@ async function instrumentKey(resolved) {
   if (INDEX_KEYS[s]) return INDEX_KEYS[s];
   const m = /^(.+)\.(NS|BO)$/.exec(s);
   if (!m) return null;
-  const map = await loadEquities();
-  return map.get(`${m[2] === 'NS' ? 'NSE' : 'BSE'}:${m[1]}`) || null;
+  const { eq } = await freshInstruments();
+  return eq.get(`${m[2] === 'NS' ? 'NSE' : 'BSE'}:${m[1]}`) || null;
 }
 
 function isIndian(resolved) {
@@ -199,4 +218,33 @@ async function fetchCandles(resolved, timeframe, limit) {
   }
 }
 
-module.exports = { enabled, isIndian, instrumentKey, fetchCandles, status, TF_UNIT };
+// Latest and previous daily candle of a contract, with open interest — what an
+// option chain row needs (price, change, OI, OI change, volume). Today's bar
+// comes from the intraday endpoint while the market is open; earlier days are
+// fixed once the day ends, so they are cached per IST date.
+const pastDays = new Map();   // key -> { day, rows }
+const toDay = (r) => ({
+  date: String(r[0]).slice(0, 10),
+  open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] || 0, oi: +r[6] || 0,
+});
+
+async function dailyWithOI(key) {
+  const enc = encodeURIComponent(key);
+  const today = ymd(Date.now());
+  let past = pastDays.get(key);
+  if (!past || past.day !== today) {
+    const rows = await getJson(`${BASE}/${enc}/days/1/${today}/${ymd(Date.now() - 20 * 86400_000)}`);
+    past = { day: today, rows: rows.map(toDay) };
+    pastDays.set(key, past);
+  }
+  const live = (await getJson(`${BASE}/intraday/${enc}/days/1`).catch(() => [])).map(toDay);
+  const byDate = new Map();
+  for (const d of [...past.rows, ...live]) byDate.set(d.date, d);
+  const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return { latest: days.at(-1) || null, prev: days.at(-2) || null };
+}
+
+module.exports = {
+  enabled, isIndian, instrumentKey, fetchCandles, status, TF_UNIT,
+  loadInstruments: freshInstruments, dailyWithOI, ymd,
+};
