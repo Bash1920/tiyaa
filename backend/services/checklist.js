@@ -31,17 +31,17 @@ const CELLS = {
     crt:   { BTC:[-0.160,41.0], ETH:[-0.112,42.9], SOL:[-0.189,38.0], BNB:[-0.053,45.4],
              XRP:[-0.036,43.5], DOGE:[ 0.028,46.9], ADA:[-0.002,46.8], LINK:[ 0.080,49.1],
              GOLD:[-0.163,38.2], NIFTY:[-0.450,34.0] },
-    rules: { BTC:[-0.218,32.0], ETH:[-0.112,33.9], SOL:[-0.018,37.6], BNB:[-0.228,30.5],
-             XRP:[-0.073,36.2], DOGE:[-0.063,35.9], ADA:[-0.005,38.5], LINK:[ 0.032,39.1],
-             GOLD:[-0.025,38.2], NIFTY:[-0.115,37.2] },
+    rules: { BTC:[-0.279,29.4], ETH:[-0.161,32.1], SOL:[-0.071,36.0], BNB:[-0.246,29.7],
+             XRP:[-0.113,34.9], DOGE:[-0.106,34.8], ADA:[-0.041,37.2], LINK:[ 0.019,38.5],
+             GOLD:[-0.057,36.9], NIFTY:[-0.106,37.5] },
   },
   '1d': {
     crt:   { BTC:[ 0.058,46.9], ETH:[ 0.085,46.6], SOL:[-0.017,44.9], BNB:[ 0.082,48.6],
              XRP:[-0.053,44.9], DOGE:[-0.022,45.0], ADA:[ 0.013,48.5], LINK:[-0.038,44.7],
              GOLD:[ 0.068,48.1], NIFTY:[-0.231,37.2] },
-    rules: { BTC:[-0.104,33.6], ETH:[ 0.035,39.7], SOL:[-0.091,34.7], BNB:[-0.001,38.3],
-             XRP:[-0.048,35.9], DOGE:[ 0.053,40.2], ADA:[ 0.028,36.8], LINK:[-0.025,36.1],
-             GOLD:[ 0.107,41.0], NIFTY:[ 0.006,38.0] },
+    rules: { BTC:[-0.111,33.5], ETH:[ 0.048,40.4], SOL:[-0.076,35.0], BNB:[-0.014,37.5],
+             XRP:[-0.064,35.4], DOGE:[ 0.018,39.1], ADA:[ 0.009,36.2], LINK:[-0.061,35.2],
+             GOLD:[ 0.051,39.0], NIFTY:[ 0.022,38.6] },
   },
 };
 
@@ -54,11 +54,11 @@ const TF_TOTALS = {
            note: 'every measured 15m cell is worse than the same instrument at 1h' },
   '1h':  { crt: -0.532, rules: -0.375,
            note: 'both engines reliably negative here; CI entirely below zero' },
-  '4h':  { crt: -0.087, rules: -0.083, oos: { crt: -0.106, rules: -0.051 },
+  '4h':  { crt: -0.087, rules: -0.116, oos: { crt: -0.106, rules: -0.099 },
            note: 'reliably negative on both engines, before and after 9 Aug' },
-  '1d':  { crt:  0.001, rules: -0.004, oos: { crt: -0.172, rules: -0.009 },
+  '1d':  { crt:  0.001, rules: -0.017, oos: { crt: -0.172, rules: -0.041 },
            note: 'CRT looked positive in August (+0.042R) but lost -0.172R on the '
-               + '295 signals since (CI -0.324 .. -0.021); rules is break-even, no edge' },
+               + '295 signals since (CI -0.324 .. -0.021); rules is slightly negative, no edge' },
 };
 
 const FEE_ROUND_TRIP = 0.0010;   // keep in step with ml/measure.py

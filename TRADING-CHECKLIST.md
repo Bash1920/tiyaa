@@ -421,13 +421,13 @@ python3 ml/measure.py --engines crt,rules --timeframes 4h,1d --hold 12 \
 | CRT | 4h | **after** | 1773 | 43.0% | 0.076 | **−0.106** | −0.164 … −0.047 — reliably negative |
 | CRT | 1d | before 9 Aug | 2160 | 47.0% | 0.036 | +0.025 | −0.031 … +0.082 |
 | **CRT** | **1d** | **after** | **295** | **36.6%** | 0.032 | **−0.172** | **−0.324 … −0.021 — reliably negative** |
-| rules | 4h | before 9 Aug | 1973 | 33.6% | 0.118 | −0.174 | −0.233 … −0.116 |
-| rules | 4h | **after** | 5608 | 36.7% | 0.071 | **−0.051** | −0.086 … −0.016 — reliably negative |
-| rules | 1d | before 9 Aug | 6682 | 37.5% | 0.033 | −0.003 | −0.035 … +0.029 |
-| rules | 1d | **after** | 949 | 36.9% | 0.031 | **−0.009** | −0.095 … +0.078 — break-even |
+| rules | 4h | before 9 Aug | 1889 | 33.9% | 0.118 | −0.164 | −0.224 … −0.104 |
+| rules | 4h | **after** | 5341 | 35.0% | 0.071 | **−0.099** | −0.134 … −0.064 — reliably negative |
+| rules | 1d | before 9 Aug | 6445 | 37.1% | 0.032 | −0.014 | −0.046 … +0.018 |
+| rules | 1d | **after** | 939 | 36.3% | 0.030 | **−0.041** | −0.126 … +0.044 — crosses zero |
 
 Pooled over both periods: CRT 4,753 signals, **−0.041R** (CI −0.079 … −0.003);
-rules 15,212 signals, **−0.043R** (CI −0.064 … −0.022). **Both reliably negative.**
+rules 14,614 signals, **−0.066R** (CI −0.088 … −0.045). **Both reliably negative.**
 
 ### What it says
 
@@ -438,8 +438,8 @@ rules 15,212 signals, **−0.043R** (CI −0.064 … −0.022). **Both reliably 
 2. **On 1d the fee is no longer the problem.** It costs ~0.03R per trade. Gross
    is ~+0.02R: the engines do not call direction better than chance. Lower fees
    or a cheaper venue cannot fix that.
-3. **Rules on 1d is the most stable thing here, and it is break-even.** −0.003R
-   then −0.009R. Stable is not the same as profitable.
+3. **Rules on 1d is the closest to break-even, and still not positive.**
+   −0.014R then −0.041R. Close to zero is not the same as an edge.
 4. **Nothing in Tiyaa has a measured edge after cost on any timeframe.** Treat
    the Signals page as paper-only research. Per the pattern in DEVELOPMENT.md,
    the answer is not another engine or filter.
@@ -452,6 +452,23 @@ rules 15,212 signals, **−0.043R** (CI −0.064 … −0.022). **Both reliably 
 - `ml/measure.py`: loads bars directly from Binance/Yahoo when the
   `~/algotrader` package is absent (it no longer exists on this machine), drops
   Yahoo's unfinished last bar, and adds `--oos-after` for the split.
+
+### The 19 Sep rules votes, measured (same run, same bars)
+
+Three "confirmation" votes were added to `rules_signal.py` on 19 Sep without
+measurement (double candlestick, trend pullback, S/R retest). They are not in
+the committed engine; the rows above are the committed engine. Measured
+alongside it:
+
+| rules engine | n | 4h after 9 Aug | 1d after 9 Aug | pooled NET R | 95% CI |
+|---|---|---|---|---|---|
+| committed | 14,614 | −0.099 | −0.041 | **−0.066** | −0.088 … −0.045 |
+| + 19 Sep votes | 15,212 | −0.051 | −0.009 | **−0.043** | −0.064 … −0.022 |
+
+The votes measured about +0.02R better, the first time adding evidence has not
+made things worse in this project. It does not change the answer: both
+versions are reliably negative, the CIs overlap, and this is one unsplit-by-
+design comparison. Not enough to adopt; enough to keep and re-test.
 
 Caveats: ^NSEI 4h is resampled from 60m in UTC 4-hour buckets, so its bar
 boundaries do not match the session; gold is GC=F futures, as in August. Per-cell
