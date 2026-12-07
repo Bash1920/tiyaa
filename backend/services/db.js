@@ -67,6 +67,11 @@ for (const col of [
   'check_score INTEGER',
   'check_max INTEGER',
   'checks_failed TEXT',
+  // Which engine produced this row. Without it the history cannot be grouped
+  // by engine — which is how the rules engine ran up 13,500 losing signals
+  // before anyone could count them per-engine. model_version is a poor proxy:
+  // CRT reports 'crt-tbs:1h->4h', so it varies with configuration.
+  'engine TEXT',
 ]) {
   try { db.exec(`ALTER TABLE trading_signals ADD COLUMN ${col}`); } catch { /* already exists */ }
 }
@@ -98,8 +103,8 @@ const insertSignal = db.prepare(`
      signal_epoch, valid_until, bars_valid, outcome, bar_time,
      exit_profile, alt_profile, alt_target_price, alt_stop_loss, alt_risk_reward_ratio, alt_outcome,
      arm_price, alt_arm_price,
-     verdict, check_score, check_max, checks_failed)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     verdict, check_score, check_max, checks_failed, engine)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   RETURNING id
 `);
 
@@ -163,7 +168,8 @@ function storeSignal(s) {
     s.confirmation?.max ?? null,
     s.confirmation
       ? JSON.stringify((s.confirmation.checks || []).filter((c) => !c.pass).map((c) => c.label))
-      : null
+      : null,
+    s.engine ?? null
   );
   return row?.id;
 }
