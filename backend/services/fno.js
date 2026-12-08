@@ -21,7 +21,7 @@ const INDEX_UNDERLYING = {
 };
 const DAY_MS = 86400_000;
 const IST_MS = 5.5 * 3600_000;
-const CACHE_MS = 30_000;
+const CACHE_MS = 150_000;   // matches upstox.js LIVE_TTL_MS
 const cache = new Map();
 
 function underlyingFor(resolved) {
@@ -169,6 +169,9 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
 
   const T = Math.max((expiryCloseMs(forExp[0][3]) - now) / (365 * DAY_MS), 1 / (365 * 24));
   const byStrike = new Map(shown.map((k) => [k, { strike: k, CE: null, PE: null }]));
+  // Contracts whose data could not be fetched (rate limit, network). A chain
+  // with holes would put the walls and PCR in the wrong place, so say so.
+  const failed = optData.filter((x) => x?.error).length + futData.filter((x) => x?.error).length;
   contracts.forEach((r, i) => {
     const q = row(optData[i]);
     if (q) q.stale = Boolean(session && q.date < session);
@@ -216,6 +219,41 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
     if (pay < minPayout) { minPayout = pay; maxPain = k; }
   }
 
+  // ---- opening OI brief: where writers sit around spot, and who added more.
+  // Side-aware walls: the biggest put OI at or below spot (support) and the
+  // biggest call OI at or above it (resistance). The global maxima above can
+  // sit on the wrong side of price, which reads oddly as "support".
+  const below = chain.filter((x) => x.strike <= spot);
+  const above = chain.filter((x) => x.strike >= spot);
+  const supBelow = below.reduce((b, x) => ((x.PE?.oi || 0) > (b?.PE?.oi || 0) ? x : b), null);
+  const resAbove = above.reduce((b, x) => ((x.CE?.oi || 0) > (b?.CE?.oi || 0) ? x : b), null);
+  // Near-ATM window (±5 strikes) — where intraday positioning matters most.
+  const ai = shown.indexOf(atm);
+  const near = chain.filter((x) => Math.abs(shown.indexOf(x.strike) - ai) <= 5);
+  const nSum = (t, f) => near.reduce((acc, x) => acc + (x[t]?.[f] || 0), 0);
+  const nearCeAdd = nSum('CE', 'oi_change');
+  const nearPeAdd = nSum('PE', 'oi_change');
+  const nearCeOI = nSum('CE', 'oi');
+  const nearPeOI = nSum('PE', 'oi');
+  // One transparent rule, not a vote of several: compare the OI that call and
+  // put writers ADDED near ATM in the last session.
+  let lean = 'balanced';
+  const big = Math.max(Math.abs(nearCeAdd), Math.abs(nearPeAdd));
+  if (big > 0) {
+    if (nearPeAdd > 0 && nearPeAdd >= 1.5 * Math.max(nearCeAdd, 0) && nearPeAdd - nearCeAdd > 0.15 * big) lean = 'put-heavy';
+    else if (nearCeAdd > 0 && nearCeAdd >= 1.5 * Math.max(nearPeAdd, 0) && nearCeAdd - nearPeAdd > 0.15 * big) lean = 'call-heavy';
+  }
+  if (failed) lean = null;   // holes in the chain: no lean rather than a wrong one
+  const brief = {
+    window_strikes: near.length,
+    near_ce_oi: nearCeOI, near_pe_oi: nearPeOI,
+    near_pcr: nearCeOI ? nearPeOI / nearCeOI : null,
+    near_ce_oi_change: nearCeAdd, near_pe_oi_change: nearPeAdd,
+    lean,
+    support: supBelow?.PE?.oi ? { strike: supBelow.strike, oi: supBelow.PE.oi, oi_change: supBelow.PE.oi_change } : null,
+    resistance: resAbove?.CE?.oi ? { strike: resAbove.strike, oi: resAbove.CE.oi, oi_change: resAbove.CE.oi_change } : null,
+  };
+
   const straddle = a?.CE && a?.PE && !a.CE.stale && !a.PE.stale ? a.CE.ltp + a.PE.ltp : null;
   const atmIVs = [a?.CE?.iv, a?.PE?.iv].filter((v) => v != null);
 
@@ -243,15 +281,17 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
       pe_wall: peWall?.PE?.oi ? { strike: peWall.strike, oi: peWall.PE.oi } : null,
       ce_most_added: ceAdd?.CE?.oi_change > 0 ? { strike: ceAdd.strike, oi_change: ceAdd.CE.oi_change } : null,
       pe_most_added: peAdd?.PE?.oi_change > 0 ? { strike: peAdd.strike, oi_change: peAdd.PE.oi_change } : null,
-      max_pain: maxPain,
+      max_pain: failed ? null : maxPain,   // from a chain with holes it is meaningless
       atm_straddle: straddle,
       expected_move_pct: straddle && spot ? straddle / spot * 100 : null,
       atm_iv: atmIVs.length ? atmIVs.reduce((x, y) => x + y, 0) / atmIVs.length : null,
     },
+    brief,
+    incomplete: failed ? { failed, of: contracts.length + futs.length } : null,
     source: 'upstox',
     timestamp: new Date().toISOString(),
   };
-  cache.set(cacheKey, { at: Date.now(), data });
+  if (!failed) cache.set(cacheKey, { at: Date.now(), data });
   return data;
 }
 

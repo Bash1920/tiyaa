@@ -66,7 +66,7 @@ let loading = null;
 async function downloadInstruments() {
   const eq = {};
   const fo = [];
-  for (const ex of ['NSE', 'BSE']) {
+  for (const ex of ['NSE', 'BSE', 'MCX']) {
     const res = await fetch(INSTRUMENTS_URL(ex));
     if (!res.ok) throw new Error(`Upstox instrument list HTTP ${res.status}`);
     const rows = JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())));
@@ -78,6 +78,9 @@ async function downloadInstruments() {
         // one that trades normally and matches Yahoo's .NS ticker.
         if (eq[k] && ex === 'NSE' && r.instrument_type !== 'EQ') continue;
         eq[k] = r.instrument_key;
+      } else if (ex === 'MCX' && r.segment === 'MCX_FO' && r.instrument_type === 'FUT' && r.underlying_symbol) {
+        // MCX commodity futures (crude, gold, silver, natural gas …); options left out.
+        fo.push([r.underlying_symbol.toUpperCase(), 'MCX', 'FUT', r.expiry, 0, r.lot_size || 1, r.instrument_key]);
       } else if (r.segment === `${ex}_FO` && ['INDEX', 'EQUITY'].includes(r.underlying_type)
                  && ['FUT', 'CE', 'PE'].includes(r.instrument_type) && r.underlying_symbol) {
         fo.push([r.underlying_symbol.toUpperCase(), ex, r.instrument_type, r.expiry,
@@ -85,12 +88,12 @@ async function downloadInstruments() {
       }
     }
   }
-  return { v: 2, eq, fo };
+  return { v: 3, eq, fo };
 }
 
 function readInstrumentFile() {
   const j = JSON.parse(fs.readFileSync(INSTRUMENTS_FILE, 'utf8'));
-  if (j.v !== 2) throw new Error('old instrument cache format');
+  if (j.v !== 3) throw new Error('old instrument cache format');
   return { eq: new Map(Object.entries(j.eq)), fo: j.fo };
 }
 
@@ -130,6 +133,16 @@ async function freshInstruments() {
 async function instrumentKey(resolved) {
   const s = String(resolved).toUpperCase();
   if (INDEX_KEYS[s]) return INDEX_KEYS[s];
+  const mcx = /^(.+)\.MCX$/.exec(s);
+  if (mcx) {
+    // MCX trades futures, not spot: use the nearest contract that has not
+    // expired. History therefore covers that contract's life only.
+    const { fo } = await freshInstruments();
+    const now = Date.now();
+    const near = fo.filter((r) => r[1] === 'MCX' && r[0] === mcx[1] && r[3] > now)
+      .sort((a, b) => a[3] - b[3])[0];
+    return near ? near[6] : null;
+  }
   const m = /^(.+)\.(NS|BO)$/.exec(s);
   if (!m) return null;
   const { eq } = await freshInstruments();
@@ -138,15 +151,45 @@ async function instrumentKey(resolved) {
 
 function isIndian(resolved) {
   const s = String(resolved).toUpperCase();
-  return Boolean(INDEX_KEYS[s]) || /\.(NS|BO)$/.test(s);
+  return Boolean(INDEX_KEYS[s]) || /\.(NS|BO|MCX)$/.test(s);
 }
 
 // --------------------------------------------------------------------- candles
 
 const ymd = (ms) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10); // IST date
 
-async function getJson(url) {
+// Upstox allows 50 requests/s but also 500/min and 2,000 per 30 min, and an
+// option chain is dozens of requests. Space them out (~8/s) and back off on
+// HTTP 429 instead of returning a chain with holes in it.
+const GAP_MS = 125;
+let nextSlot = 0;
+async function slot() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + GAP_MS;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
+
+// After a 429 that a retry does not clear, Upstox's longer windows (per
+// minute / per 30 min) are exhausted. Fail fast for a minute instead of
+// queueing dozens of slow retries; callers fall back (candles -> Yahoo) or
+// flag the data as incomplete (option chain).
+let coolUntil = 0;
+async function getJson(url, attempt = 0) {
+  if (Date.now() < coolUntil) {
+    const e = new Error('Upstox rate limit — cooling down');
+    e.httpStatus = 429;
+    throw e;
+  }
+  await slot();
   const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (res.status === 429) {
+    if (attempt < 1) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return getJson(url, attempt + 1);
+    }
+    coolUntil = Date.now() + 60_000;
+  }
   let body = null;
   try { body = await res.json(); } catch { /* not JSON */ }
   if (!res.ok || body?.status !== 'success') {
@@ -223,6 +266,10 @@ async function fetchCandles(resolved, timeframe, limit) {
 // comes from the intraday endpoint while the market is open; earlier days are
 // fixed once the day ends, so they are cached per IST date.
 const pastDays = new Map();   // key -> { day, rows }
+const liveDays = new Map();   // key -> { at, rows }
+// OI moves slowly and a chain is ~45 contracts; at 2.5 min a refreshing page
+// costs ~20 requests/min, well inside Upstox's 2,000 per 30 minutes.
+const LIVE_TTL_MS = 150_000;
 const toDay = (r) => ({
   date: String(r[0]).slice(0, 10),
   open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] || 0, oi: +r[6] || 0,
@@ -237,7 +284,14 @@ async function dailyWithOI(key) {
     past = { day: today, rows: rows.map(toDay) };
     pastDays.set(key, past);
   }
-  const live = (await getJson(`${BASE}/intraday/${enc}/days/1`).catch(() => [])).map(toDay);
+  // Today's candle changes during the session; cache it briefly so a page
+  // refresh does not refetch every contract.
+  let lv = liveDays.get(key);
+  if (!lv || Date.now() - lv.at > LIVE_TTL_MS) {
+    lv = { at: Date.now(), rows: (await getJson(`${BASE}/intraday/${enc}/days/1`)).map(toDay) };
+    liveDays.set(key, lv);
+  }
+  const live = lv.rows;
   const byDate = new Map();
   for (const d of [...past.rows, ...live]) byDate.set(d.date, d);
   const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));

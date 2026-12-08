@@ -72,7 +72,8 @@ function baseSymbol(symbol) {
 
   let s = raw.split(':').pop()          // BINANCE:BTCUSDT -> BTCUSDT
              .replace(/[-/^]/g, '')     // BTC-USD -> BTCUSD
-             .replace(/\.(NS|BO)$/, '') // RELIANCE.NS -> RELIANCE
+             .replace(/\.(NS|BO|MCX)$/, '') // RELIANCE.NS -> RELIANCE
+             .replace(/\.(P|PERP)$/, '') // BTCUSD.P (Delta perpetual) -> BTCUSD
              .replace(/=[FX]$/, '');    // CL=F -> CL
   // Longest quote currency first, or BTCUSDT would strip to BTCU.
   s = s.replace(/(USDT|USDC|FDUSD|BUSD|USD|INR|EUR)$/, '');

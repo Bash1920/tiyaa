@@ -89,6 +89,14 @@
   .tvbtn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
   .tvnote { font-size: 12px; color: var(--warn); margin-bottom: 8px; }
   #fnobox > .card { margin-top: 16px; }
+  #sigbox > .card { margin-top: 16px; }
+  .sig { display: inline-block; min-width: 52px; text-align: center; padding: 3px 8px; border-radius: 6px; font: 700 12px -apple-system, sans-serif; }
+  .sig.BUY { background: rgba(34,195,142,.16); color: var(--up); }
+  .sig.SELL { background: rgba(240,86,107,.16); color: var(--down); }
+  .sig.HOLD { background: rgba(139,151,173,.12); color: var(--muted); font-weight: 500; }
+  td.why { white-space: normal; font-family: -apple-system, sans-serif; font-size: 12px; color: var(--muted); min-width: 220px; }
+  .verdict { font: 600 11px -apple-system, sans-serif; text-transform: uppercase; letter-spacing: .4px; }
+  .verdict.no { color: var(--down); } .verdict.caution { color: var(--warn); } .verdict.ok { color: var(--up); }
   .fnohead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .fnohead h3 { margin: 0; }
   .fnohead select { padding: 5px 8px; font-size: 12px; }
@@ -112,6 +120,16 @@
   table.chain td.oi span { position: relative; }
   table.chain tr.spot td { padding: 0; height: 2px; background: var(--accent); border: 0; }
   td.stale { color: var(--dim); }
+  .brief { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  @media (max-width: 1000px) { .brief { grid-template-columns: 1fr; } }
+  .lean { font: 700 18px -apple-system, sans-serif; margin: 2px 0 6px; }
+  .brief .row { display: flex; justify-content: space-between; font: 13px var(--mono); padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .brief .row span:first-child { color: var(--muted); font-family: -apple-system, sans-serif; }
+  .oibar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0 4px; }
+  .oibar b { display: block; height: 100%; }
+  .oitoggle { display: flex; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .oitoggle .tab { padding: 4px 10px; }
+  .warnbox { background: rgba(242,184,75,.1); border: 1px solid rgba(242,184,75,.35); color: var(--warn); padding: 8px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 12px; }
   label.auto { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 </style>
 </head>
@@ -190,7 +208,9 @@ async function run(quiet = false) {
     const d = await r.json();
     if (!d.success) throw new Error(`${d.error}${d.details ? ' — ' + d.details : ''}${d.hint ? '. ' + d.hint : ''}`);
     current = d; writeUrl(s, tf); render(d);
-    loadFno(s);
+    loadSignals(s);
+    if (['upstox', 'yahoo'].includes(d.source) && /^\^|\.(NS|BO)$/.test(d.resolved || '')) loadFno(s);
+    else if ($('fnobox')) $('fnobox').innerHTML = '';
     document.title = `${d.canonical || s} · Tiyaa Analyze`;
   } catch (e) {
     if (!quiet) $('out').innerHTML = `<div class="err">${esc(e.message)}</div>`;
@@ -288,6 +308,7 @@ function render(d) {
             If it says the symbol is invalid, type it in the chart's own search box (e.g. NSE:RELIANCE). Tiyaa's levels are on the other tab and in the panel →</div></div>
           <div id="pane-tiyaa" class="pane"></div>
         </div>
+        <div id="sigbox"></div>
         <div id="mtfbox"></div>
       </div><div class="stack" id="sidebox"></div></div>
       <div id="fnobox"></div>
@@ -320,12 +341,66 @@ function showTab(d) {
   if (chartTab === 'tiyaa' && P.chart) drawChart(P);
 }
 
+// ---------- Engine signals by timeframe ----------
+// Tiyaa's default engine (CRT) on each timeframe, with entry / stop / target
+// and what that engine MEASURED on that timeframe after costs. Read-only (no
+// signal is stored) and deliberately no combined score across timeframes.
+async function loadSignals(s) {
+  const box = $('sigbox');
+  if (!box) return;
+  if (!box.innerHTML) box.innerHTML = `<div class="card"><h3>Engine signals by timeframe</h3><div class="muted"><span class="spin"></span>Running the engine on 5m · 15m · 1H · 4H · 1D…</div></div>`;
+  try {
+    const r = await fetch(`/api/v1/signal-board/${encodeURIComponent(s)}`);
+    if (r.status === 404) { box.innerHTML = ''; return; }   // server older than this feature
+    const d = await r.json();
+    if ($('sym').value.trim().toUpperCase() !== d.symbol) return;   // user moved on
+    renderSignals(d);
+  } catch (e) {
+    box.innerHTML = `<div class="card"><h3>Engine signals by timeframe</h3><div class="muted">Unavailable: ${esc(e.message)}</div></div>`;
+  }
+}
+
+function renderSignals(d) {
+  const R = (x) => x == null ? '—' : `${x > 0 ? '+' : ''}${x.toFixed(2)}R`;
+  const pctFrom = (p, e) => p != null && e ? ` <span class="muted">${fpct((p - e) / e * 100)}</span>` : '';
+  const rows = d.frames.map((f) => {
+    const tf = `<td class="tf">${esc(TF_NAME[f.timeframe] || f.timeframe.toUpperCase())}</td>`;
+    if (f.error) return `<tr>${tf}<td colspan="8" class="muted">${esc(f.error)}</td></tr>`;
+    const m = f.measured;
+    const meas = `<span class="${cls(m.timeframe_oos_r ?? m.timeframe_net_r)}">${m.timeframe_net_r == null ? 'never measured' : R(m.timeframe_net_r)}</span>`
+      + (m.timeframe_oos_r != null ? ` <span class="muted">· ${R(m.timeframe_oos_r)} since 9 Aug</span>` : '')
+      + (m.instrument_net_r != null ? `<br><span class="muted">this instrument ${R(m.instrument_net_r)} · ${m.instrument_win_pct}% wins</span>` : '');
+    if (f.signal !== 'BUY' && f.signal !== 'SELL') {
+      return `<tr>${tf}<td><span class="sig HOLD">No setup</span></td><td colspan="5" class="why">${esc(f.reason || '')}</td><td>${meas}</td><td></td></tr>`;
+    }
+    const valid = f.freshness ? `${esc(f.freshness)}${f.bars_left != null ? ` · ${f.bars_left} bar${f.bars_left === 1 ? '' : 's'} left` : ''}` : '—';
+    const ck = f.checklist ? `<span class="verdict ${esc(f.checklist.verdict)}" title="${esc(f.checklist.headline)}">${esc({ no: 'evidence against', caution: 'caution', ok: 'checks pass' }[f.checklist.verdict] || f.checklist.verdict)}</span>
+      ${f.checklist.fee_r != null ? `<br><span class="muted">fee ${f.checklist.fee_r.toFixed(2)}R</span>` : ''}` : '';
+    return `<tr>${tf}<td><span class="sig ${f.signal}" title="${esc(f.reason)}">${f.signal}</span></td>
+      <td>${fp(f.entry)}</td>
+      <td class="down">${fp(f.stop)}${pctFrom(f.stop, f.entry)}</td>
+      <td class="up">${fp(f.target)}${pctFrom(f.target, f.entry)}</td>
+      <td class="${f.rr_below_1 ? 'down' : ''}">${f.rr != null ? f.rr.toFixed(2) : '—'}</td>
+      <td class="muted">${valid}</td>
+      <td>${meas}</td><td>${ck}</td></tr>`;
+  }).join('');
+  const any = d.frames.some((f) => f.signal === 'BUY' || f.signal === 'SELL');
+  $('sigbox').innerHTML = `<div class="card"><h3>Engine signals by timeframe · ${esc(d.engine.toUpperCase())}</h3>
+    <div class="scroll"><table><thead><tr><th>TF</th><th>Signal</th><th>Entry</th><th>Stop-loss</th><th>Target</th><th>R:R</th><th>Valid</th><th>Measured after costs</th><th>Checklist</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <div class="note">CRT: a higher-timeframe candle sweeps the previous candle's high or low and closes back inside — the trade goes against the sweep, stop beyond the wick, target the far side of the range.
+      ${any ? 'Hover a signal for the setup. ' : 'No timeframe has a setup right now — the engine only fires after a sweep and rejection. '}
+      <b>Measured after 0.10% round-trip costs, no timeframe of this engine has shown a profit</b>; 5m was never measured. Each timeframe stands alone — there is deliberately no combined score.
+      These rows are not stored in the track record; the Signals page is the measured one.</div></div>`;
+}
+
 // ---------- Futures & options ----------
 // Loaded after the main analysis, from /api/v1/fno (Upstox data, free, no
 // login). Descriptive only: what the futures and option chain show, no score.
 let fno = null;
 let fnoExpiry = {};                                  // underlying -> chosen expiry
-let fnoStrikes = +localStorage.getItem('tiyaa.fnoStrikes') || 12;
+let fnoStrikes = +localStorage.getItem('tiyaa.fnoStrikes') || 10;
+let oiMode = localStorage.getItem('tiyaa.oiMode') || 'oi';     // 'oi' | 'chg'
 const f2 = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fsg = (v, d = 2) => v == null ? '—' : `${v > 0 ? '+' : ''}${f2(v, d)}`;
 const fint = (v) => v == null ? '—' : `${v > 0 ? '+' : ''}${fvol(v)}`;
@@ -337,6 +412,8 @@ async function loadFno(s) {
   const exp = (und && fnoExpiry[und]) || '';
   try {
     const r = await fetch(`/api/v1/fno/${encodeURIComponent(s)}?strikes=${fnoStrikes}${exp ? `&expiry=${exp}` : ''}`);
+    // 404 = a server started before the F&O route existed; no panel, no error.
+    if (r.status === 404) { box.innerHTML = ''; fno = null; return; }
     const d = await r.json();
     if (!d.available) { box.innerHTML = ''; fno = null; return; }
     fno = d;
@@ -354,7 +431,7 @@ function renderFno(d) {
     tile('Spot', f2(d.spot), d.spot_time ? new Date(d.spot_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''),
     near ? tile(`Future · ${near.expiry.slice(5)}`, f2(near.ltp), `basis ${fsg(near.basis)} (${fpct(near.basis_pct)})`) : '',
     tile('PCR (OI)', S.pcr != null ? S.pcr.toFixed(2) : '—', `put ${fvol(S.pe_oi)} / call ${fvol(S.ce_oi)}`, S.pcr == null ? '' : S.pcr > 1 ? 'up' : 'down'),
-    tile('Max pain', f2(S.max_pain, 0), d.spot ? `${fsg(S.max_pain - d.spot, 0)} from spot` : ''),
+    tile('Max pain', f2(S.max_pain, 0), d.spot && S.max_pain != null ? `${fsg(S.max_pain - d.spot, 0)} from spot` : ''),
     tile('Call OI wall', S.ce_wall ? f2(S.ce_wall.strike, 0) : '—', S.ce_wall ? `${fvol(S.ce_wall.oi)} OI · resistance by OI` : '', 'down'),
     tile('Put OI wall', S.pe_wall ? f2(S.pe_wall.strike, 0) : '—', S.pe_wall ? `${fvol(S.pe_wall.oi)} OI · support by OI` : '', 'up'),
     tile('ATM IV', S.atm_iv != null ? S.atm_iv.toFixed(1) + '%' : '—', `ATM ${f2(d.atm, 0)}`),
@@ -408,7 +485,9 @@ function renderFno(d) {
     <div class="fnohead"><h3>Futures &amp; options · ${esc(d.underlying)}</h3>
       <select id="fnoexp" title="Option expiry">${expOpts}</select>
       <select id="fnostr" title="Strikes around ATM">${strikeOpts}</select>
-      <span class="sub">${esc(d.days_to_expiry)}d to expiry · lot ${esc(d.lot)} · session ${esc(d.session || '—')} · Upstox</span></div>
+      <span class="sub">${esc(d.days_to_expiry)}d to expiry · lot ${esc(d.lot)} · session ${esc(d.session || '—')} · OI as of ${esc(new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}, refreshes every 2½ min · Upstox</span></div>
+    ${d.incomplete ? `<div class="warnbox">Data for ${d.incomplete.failed} of ${d.incomplete.of} contracts could not be fetched (Upstox rate limit or network), so the figures below are incomplete. It retries on the next refresh.</div>` : ''}
+    ${briefHtml(d)}
     <div class="tiles">${tiles}</div>
     <div class="fnocols">
       <div><h3>Futures</h3><div class="scroll"><table><thead><tr><th>Expiry</th><th>LTP</th><th>Change</th><th>Basis</th><th>OI</th><th>OI chg</th><th>Build-up</th><th>Volume</th><th></th></tr></thead>
@@ -425,7 +504,117 @@ function renderFno(d) {
       IV and delta are worked out here (Black-76 on the put–call-parity forward); grey prices did not trade in the latest session and get no IV.
       Shaded cells are in the money; the blue line marks spot. PCR, walls and max pain use only the strikes shown. Descriptive, not a trade signal.</div>
   </div>`;
+  drawOIChart(d);
 }
+
+// Opening OI brief: before the open, the last session's positioning — who
+// wrote more OI near the money, and where the biggest put and call OI sit
+// around spot. One rule (OI added near ATM), shown with its inputs.
+function briefHtml(d) {
+  const B = d.brief;
+  if (!B) return '';
+  const LEAN = {
+    'put-heavy': ['up', 'Put writers added more OI', 'Near the money, put writers added clearly more open interest than call writers in the last session. Traders usually read put writing as support underneath price — a bullish-leaning backdrop.'],
+    'call-heavy': ['down', 'Call writers added more OI', 'Near the money, call writers added clearly more open interest than put writers in the last session. Traders usually read call writing as a ceiling overhead — a bearish-leaning backdrop.'],
+    balanced: ['muted', 'No clear OI lean', 'Call and put writers added similar open interest near the money, so OI gives no directional lean. Treat the support and resistance levels as the range.'],
+  }[B.lean] || ['warn', 'OI data incomplete', 'Some contracts could not be fetched, so no lean is shown rather than a wrong one. It retries on the next refresh.'];
+  const tot = Math.abs(B.near_ce_oi_change) + Math.abs(B.near_pe_oi_change);
+  const cePct = tot ? Math.abs(B.near_ce_oi_change) / tot * 100 : 50;
+  const sess = d.session ? `session ${esc(d.session)}` : 'last session';
+  const sup = B.support, res = B.resistance;
+  const room = (lvl) => lvl && d.spot ? `${fsg(lvl.strike - d.spot, 0)} pts (${fpct((lvl.strike - d.spot) / d.spot * 100)})` : '';
+  return `<div class="brief">
+    <div>
+      <h3>Opening OI brief · ${sess}</h3>
+      <div class="lean ${LEAN[0]}">${LEAN[1]}</div>
+      <div class="muted" style="font-size:13px">${LEAN[2]}</div>
+      <div class="oibar" title="OI added near ATM: calls vs puts"><b style="width:${cePct.toFixed(1)}%;background:${tot ? 'var(--down)' : 'var(--line)'}"></b><b style="flex:1;background:${tot ? 'var(--up)' : 'var(--line)'}"></b></div>
+      <div class="yrlab"><span>calls ${fint(B.near_ce_oi_change)}</span><span>OI added, ±5 strikes of ATM</span><span>puts ${fint(B.near_pe_oi_change)}</span></div>
+      <div style="margin-top:10px">
+        <div class="row"><span>Resistance (biggest call OI above spot)</span><span class="down">${res ? f2(res.strike, 0) : '—'} <span class="muted">${res ? fvol(res.oi) + ' · ' + room(res) : ''}</span></span></div>
+        <div class="row"><span>Spot</span><span>${f2(d.spot)}</span></div>
+        <div class="row"><span>Support (biggest put OI below spot)</span><span class="up">${sup ? f2(sup.strike, 0) : '—'} <span class="muted">${sup ? fvol(sup.oi) + ' · ' + room(sup) : ''}</span></span></div>
+        <div class="row"><span>PCR near ATM / all shown</span><span>${B.near_pcr != null ? B.near_pcr.toFixed(2) : '—'} / ${d.summary.pcr != null ? d.summary.pcr.toFixed(2) : '—'}</span></div>
+        <div class="row"><span>Max pain</span><span>${f2(d.summary.max_pain, 0)}</span></div>
+      </div>
+      <div class="note">How traders conventionally read OI, not a measured edge: Tiyaa has not tested whether this lean predicts the day's direction, and in a strong trend writers get run over. Before 09:15 this is the previous session's OI; during the day it updates with the live session.</div>
+    </div>
+    <div>
+      <div class="oitoggle"><h3 style="margin:0 auto 0 0">Call vs put OI by strike</h3>
+        <button type="button" class="tab ${oiMode === 'oi' ? 'on' : ''}" data-oim="oi">Open interest</button>
+        <button type="button" class="tab ${oiMode === 'chg' ? 'on' : ''}" data-oim="chg">Change in OI</button></div>
+      <canvas id="oichart" height="300"></canvas>
+      <div class="legend"><span><b style="background:var(--down)"></b>Calls</span><span><b style="background:var(--up)"></b>Puts</span><span><b style="background:var(--accent)"></b>Spot</span><span><b style="background:var(--warn)"></b>Max pain</span></div>
+    </div>
+  </div>`;
+}
+
+function drawOIChart(d) {
+  const cv = $('oichart');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = 300;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  const css = getComputedStyle(document.documentElement);
+  const C = (n) => css.getPropertyValue(n).trim();
+  const key = oiMode === 'oi' ? 'oi' : 'oi_change';
+  const rows = d.chain;
+  const vals = rows.flatMap((r) => [r.CE?.[key] || 0, r.PE?.[key] || 0]);
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
+  const padL = 46, padR = 8, padT = 10, padB = 34;
+  const iw = W - padL - padR, ih = H - padT - padB;
+  const y = (v) => padT + (hi - v) / ((hi - lo) || 1) * ih;
+  const bw = iw / rows.length;
+  g.font = '10px ui-monospace, Menlo, monospace';
+  // grid + y labels
+  g.strokeStyle = C('--line'); g.fillStyle = C('--dim'); g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, yy = y(v);
+    g.beginPath(); g.moveTo(padL, yy); g.lineTo(W - padR, yy); g.stroke();
+    g.textAlign = 'right'; g.fillText(fvol(v), padL - 4, yy + 3);
+  }
+  const x0 = (i) => padL + i * bw;
+  rows.forEach((r, i) => {
+    const w = Math.max(1, bw * 0.36);
+    for (const [t, col, off] of [['CE', '--down', 0.12], ['PE', '--up', 0.52]]) {
+      const v = r[t]?.[key] || 0;
+      g.fillStyle = C(col);
+      g.globalAlpha = r.strike === d.atm ? 1 : 0.8;
+      const top = y(Math.max(v, 0)), bot = y(Math.min(v, 0));
+      g.fillRect(x0(i) + bw * off, top, w, Math.max(1, bot - top));
+    }
+    g.globalAlpha = 1;
+  });
+  // strike labels (thinned)
+  const every = Math.ceil(rows.length / Math.max(1, Math.floor(iw / 46)));
+  g.fillStyle = C('--muted'); g.textAlign = 'center';
+  rows.forEach((r, i) => { if (i % every === 0 || r.strike === d.atm) g.fillText(f2(r.strike, 0), x0(i) + bw / 2, H - padB + 14); });
+  // spot and max pain markers
+  const xAt = (price) => {
+    const k = rows.map((r) => r.strike);
+    if (price <= k[0]) return x0(0) + bw / 2;
+    for (let i = 1; i < k.length; i++) if (price <= k[i]) return x0(i - 1) + bw / 2 + (price - k[i - 1]) / (k[i] - k[i - 1]) * bw;
+    return x0(k.length - 1) + bw / 2;
+  };
+  for (const [price, col, lab] of [[d.summary.max_pain, '--warn', 'max pain'], [d.spot, '--accent', 'spot']]) {
+    if (price == null) continue;
+    const xx = xAt(price);
+    g.strokeStyle = C(col); g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(xx, padT); g.lineTo(xx, H - padB); g.stroke(); g.setLineDash([]);
+    // spot labelled at the top, max pain at the bottom, so they never collide
+    g.fillStyle = C(col); g.textAlign = 'center'; g.fillText(lab, xx, lab === 'spot' ? padT + 8 : H - 6);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const m = e.target.dataset?.oim;
+  if (!m || !fno) return;
+  oiMode = m; localStorage.setItem('tiyaa.oiMode', m);
+  document.querySelectorAll('[data-oim]').forEach((b) => b.classList.toggle('on', b.dataset.oim === m));
+  drawOIChart(fno);
+});
 
 document.addEventListener('change', (e) => {
   if (!fno) return;
@@ -465,12 +654,14 @@ function tvSymbol(input, resolved, source) {
   if (TV_ALIAS[bare.replace(/[-/]/g, '')]) return TV_ALIAS[bare.replace(/[-/]/g, '')];
   if (/^[A-Z_]+:/.test(bare)) {                      // already EXCHANGE:SYMBOL
     const [ex, s] = bare.split(':');
+    if (ex === 'MCX') return /!$/.test(s) ? bare : `MCX:${s}1!`;
     return TV_ALIAS[s] && (ex === 'NSE' || ex === 'BSE') ? TV_ALIAS[s] : bare;
   }
   const r = String(resolved || '').toUpperCase();
   if (TV_RESOLVED[r]) return TV_RESOLVED[r];
   // Crypto: the backend routes these to Binance, quoted in USDT.
   if (source === 'binance' || /USDT$/.test(r)) return `BINANCE:${r.replace(/[-_/]?(USDT|USD)$/, '')}USDT`;
+  if (/\.MCX$/.test(r)) return `MCX:${r.slice(0, -4)}1!`;   // MCX continuous future
   if (/\.NS$/.test(r)) return `NSE:${r.slice(0, -3)}`;
   if (/\.BO$/.test(r)) return `BSE:${r.slice(0, -3)}`;
   let m;
@@ -493,6 +684,10 @@ function tvPlan(input, resolved, tf, source) {
   const [ex, rest] = sym.includes(':') ? sym.split(':') : ['', sym];
   const intraday = tf === '5m' || tf === '15m' || tf === '1h';
   const full = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}`;
+  if (ex === 'MCX') {
+    return { blocked: true, sym, full,
+      note: `TradingView does not allow MCX symbols (${sym}) in embedded charts (MCX data is licensed separately).` };
+  }
   if (ex === 'NSE' && NSE_INDEX.has(rest)) {
     return { blocked: true, sym, full,
       note: `TradingView does not allow ${sym} in embedded charts (NSE data is licensed separately).` };
@@ -510,7 +705,7 @@ function tvPlan(input, resolved, tf, source) {
 let tvNode = null;
 // Where the Tiyaa-side candles came from (marketData.js picks; a fallback shows
 // as yahoo).
-const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE exchange data)', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
+const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE/MCX exchange data)', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
 function mountTradingView(plan, source) {
   const slot = $('tvslot');
   if (!slot) return;
@@ -519,8 +714,8 @@ function mountTradingView(plan, source) {
         <div>${esc(plan.note)}</div>
         <div class="tvbtns"><a class="tvbtn" href="${esc(plan.full)}" target="_blank" rel="noopener">Open ${esc(plan.sym)} live on TradingView ↗</a>
         <button type="button" class="tvbtn ghost" id="toTiyaa">Show Tiyaa chart here</button></div>
-        <div class="note">The TradingView link opens your own TradingView account, which has NSE data.${source === 'upstox'
-          ? ' The Tiyaa chart uses NSE exchange candles from Upstox.' : ''}</div></div>`;
+        <div class="note">The TradingView link opens your own TradingView account.${source === 'upstox'
+          ? ' The Tiyaa chart here uses exchange candles from Upstox.' : ''}</div></div>`;
     $('toTiyaa').onclick = () => { chartTab = 'tiyaa'; localStorage.setItem('tiyaa.chartTab', chartTab); showTab(current); };
     return;
   }
@@ -673,7 +868,7 @@ function drawChart(f) {
   cv.onmouseleave = () => { frame(); show(n - 1); };
 }
 
-let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => current && render(current), 150); });
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (current) render(current); if (fno) drawOIChart(fno); }, 150); });
 
 readUrl();
 if ($('sym').value) run();

@@ -80,4 +80,4 @@ async function analyzeRawData(symbol, timeframe, data) {
   return result;
 }
 
-module.exports = { analyzeSymbol, analyzeRawData };
+module.exports = { analyzeSymbol, analyzeRawData, runPythonAnalysis, withTiming };

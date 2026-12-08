@@ -50,10 +50,25 @@ manually (`AAPL`, `BTC-USD`, `GC=F`, `^NSEI`, …).
 | `POST /api/v1/analysis/analyze-chart` | `{symbol, timeframe?, lookbackPeriods?}` → signal. Pass `data: [OHLCV]` to analyze your own candles. |
 | `GET /api/v1/signals/:symbol?limit=20` | signal history (SQLite) |
 | `GET /api/v1/market-data/:symbol?timeframe=5m` | normalized OHLCV candles |
+| `GET /api/v1/insight/:symbol?tf=1h` | multi-timeframe description for the Analyze page (read-only) |
+| `GET /api/v1/signal-board/:symbol` | CRT engine on 5m/15m/1h/4h/1d with entry/stop/target and measured results (read-only) |
+| `GET /api/v1/fno/:symbol?expiry=&strikes=10` | futures, option chain, PCR, max pain, opening OI brief (Indian F&O, via Upstox) |
 | `GET /health` | health check |
 | `WS /ws` | `{action:"subscribe", symbol, timeframe}` → pushed `{type:"signal"}` every 60s |
 
 Timeframes: `5m`, `15m`, `1h`, `1d` (plus `1m`, `30m`, `1wk` on the API).
+
+## Tiyaa as an MCP server
+
+`backend/mcp/tiyaa-mcp.mjs` exposes Tiyaa's analysis to Claude (or any MCP client) as read-only tools:
+`tiyaa_analyze`, `tiyaa_signals`, `tiyaa_fno`, `tiyaa_opening_oi_brief`, `tiyaa_candles`. It wraps a running
+backend (`TIYAA_URL`, default `http://localhost:3000`), stores nothing and needs no keys. Register it once:
+
+```bash
+claude mcp add --scope user tiyaa -- node ~/adirah-replica/backend/mcp/tiyaa-mcp.mjs
+```
+
+The backend must be running (`npm start`) for the tools to answer.
 
 ## Layout
 

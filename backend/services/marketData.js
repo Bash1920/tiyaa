@@ -91,7 +91,16 @@ const SYMBOL_ALIASES = {
 };
 
 // Exchange prefixes → Yahoo suffix (TradingView sends e.g. NSE:RELIANCE)
-const EXCHANGE_SUFFIX = { NSE: '.NS', BSE: '.BO' };
+const EXCHANGE_SUFFIX = { NSE: '.NS', BSE: '.BO', MCX: '.MCX' };
+
+// MCX commodities that have no international namesake here, so the bare name
+// can mean MCX. GOLD / SILVER stay international spot (XAUUSD-style); type
+// MCX:GOLD or MCX:SILVER for the MCX contracts.
+const MCX_NAMES = new Set([
+  'CRUDEOIL', 'CRUDEOILM', 'NATURALGAS', 'NATGASMINI', 'GOLDM', 'GOLDPETAL', 'GOLDGUINEA',
+  'GOLDTEN', 'SILVERM', 'SILVERMIC', 'SILVER100', 'COPPER', 'ZINC', 'ZINCMINI', 'ALUMINIUM',
+  'ALUMINI', 'LEAD', 'LEADMINI', 'NICKEL', 'MENTHAOIL', 'COTTON', 'MCXBULLDEX', 'MCXMETLDEX',
+]);
 
 // Map a TradingView-style symbol to one our data sources understand.
 //   1) known alias (NIFTY -> ^NSEI, XAUUSD -> PAXGUSDT, …) — checked first so
@@ -112,6 +121,11 @@ function resolveSymbol(symbol) {
   // has to work for all of them, not just the ones whose base happens to look
   // like crypto.
   const key = rest.replace(/[-/]/g, '').replace(/\.(P|PERP)$/, '');
+
+  // MCX first: MCX:GOLD is the MCX contract, not the spot-gold alias. TradingView
+  // writes continuous MCX futures as CRUDEOIL1!, so drop that suffix.
+  const mcxKey = key.replace(/\d!$/, '');
+  if (exchange === 'MCX' || (!exchange && MCX_NAMES.has(mcxKey))) return `${mcxKey}.MCX`;
 
   if (SYMBOL_ALIASES[key]) return SYMBOL_ALIASES[key];
   if (exchange && EXCHANGE_SUFFIX[exchange]) return key + EXCHANGE_SUFFIX[exchange];
@@ -222,7 +236,31 @@ async function fetchFromDelta(product, timeframe, limit) {
   return done.length ? done : candles;
 }
 
+// Yahoo has no 4h bar. Build it from hourly bars in UTC 4-hour buckets (the
+// same way ml/measure.py does), dropping the bucket that is still forming.
+async function fourHourFromYahoo(symbol, limit) {
+  const hourly = await fetchFromYahoo(symbol, '1h', limit * 4);
+  const H4 = 4 * 3600_000;
+  const out = [];
+  for (const c of hourly) {
+    const t = Math.floor(c.time / H4) * H4;
+    const last = out.at(-1);
+    if (last && last.time === t) {
+      last.high = Math.max(last.high, c.high);
+      last.low = Math.min(last.low, c.low);
+      last.close = c.close;
+      last.volume += c.volume;
+    } else {
+      out.push({ ...c, time: t });
+    }
+  }
+  const now = Date.now();
+  const done = out.filter((c) => c.time + H4 <= now);
+  return (done.length ? done : out).slice(-limit);
+}
+
 async function fetchFromYahoo(symbol, timeframe, limit) {
+  if (timeframe === '4h') return fourHourFromYahoo(symbol, limit);
   const interval = YAHOO_INTERVAL[timeframe];
   if (!interval) {
     throw new Error(`Yahoo has no "${timeframe}" bar for ${symbol} — supported: ${Object.keys(YAHOO_INTERVAL).join(', ')}`);
