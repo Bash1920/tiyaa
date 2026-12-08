@@ -5,7 +5,7 @@ Rebuilds the harness that produced TRADING-CHECKLIST.md (`matrix.py`, deleted
 with the rules engine) so a new engine can be judged on the same terms as the
 ones already in the table.
 
-    python3 ml/measure.py --engines crt,rules --timeframes 4h,1d
+    python3 ml/measure.py --engines smc,rules --timeframes 4h,1d
 
 METHOD — deliberately identical to the existing table so the numbers compare
     - N bars per instrument/timeframe pair (default 1000)
@@ -178,7 +178,7 @@ def resolve(bars: pd.DataFrame, t: Trade, hold: int) -> Trade:
 def signals_walkforward(bars: pd.DataFrame, timeframe: str, engine: str,
                         warmup: int, step: int = 1) -> list:
     """Feed the engine a growing window, exactly as production would."""
-    mod = {"crt": "crt_signal", "rules": "rules_signal"}[engine.split("-")[0]]
+    mod = {"smc": "smc_signal", "rules": "rules_signal"}[engine.split("-")[0]]
     m = __import__(mod)
 
     out, last_i = [], -10 ** 9
@@ -273,7 +273,7 @@ def measure(engine: str, symbol: str, timeframe: str, bars_df: pd.DataFrame,
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--engines", default="crt,rules")
+    ap.add_argument("--engines", default="smc,rules")
     ap.add_argument("--symbols", default="BTC/USDT,ETH/USDT,SOL/USDT,GC=F,^NSEI")
     ap.add_argument("--timeframes", default="15m,1h")
     ap.add_argument("--bars", type=int, default=1000)

@@ -28,6 +28,7 @@ async function run() {
       <div class="card" id="levels"><h3>Levels</h3></div>
     </div>
     <div class="card section" id="sigs"><h3>Engine signals by timeframe</h3><div class="empty"><span class="spin"></span>Running the engine on 5m · 15m · 1h · 4h · 1d…</div></div>
+    <div class="card section" id="strats"><h3>Strategy tests</h3></div>
     <div class="card section" id="frames"><h3>Timeframe read</h3></div>`;
   const [ins, sb] = [api(`insight/${encodeURIComponent(s)}?tf=${tf}`), api(`signal-board/${encodeURIComponent(s)}`)];
   const r = await ins;
@@ -37,6 +38,7 @@ async function run() {
     return;
   }
   renderInsight(r.data, s);
+  initStrategies(s, tf);
   const b = await sb;
   if (my !== token) return;
   renderSignals(b);

@@ -16,29 +16,19 @@
 // A missing cell is UNKNOWN, not neutral — the checklist says so.
 const CELLS = {
   '15m': {
-    crt:   { ETH:[-0.756,35.3], SOL:[-0.784,34.4], BNB:[-0.644,33.7], XRP:[-0.596,39.1],
-             GOLD:[-0.577,40.3], NIFTY:[-0.908,34.3] },
     rules: { ETH:[-0.471,35.8], SOL:[-0.437,34.0], BNB:[-0.617,31.6], XRP:[-0.575,30.3],
              GOLD:[-0.590,31.9], NIFTY:[-0.671,33.4] },
   },
   '1h': {
-    crt:   { BTC:[-0.364,41.0], ETH:[-0.185,42.7], SOL:[-0.130,45.2], BNB:[-0.233,46.0],
-             XRP:[-0.131,47.4], GOLD:[-0.558,30.8], NIFTY:[-0.399,41.0] },
     rules: { BTC:[-0.209,35.1], ETH:[ 0.000,41.1], SOL:[-0.204,35.1], BNB:[-0.204,36.0],
              XRP:[-0.258,33.1], GOLD:[-0.045,42.3], NIFTY:[-0.112,39.2] },
   },
   '4h': {
-    crt:   { BTC:[-0.160,41.0], ETH:[-0.112,42.9], SOL:[-0.189,38.0], BNB:[-0.053,45.4],
-             XRP:[-0.036,43.5], DOGE:[ 0.028,46.9], ADA:[-0.002,46.8], LINK:[ 0.080,49.1],
-             GOLD:[-0.163,38.2], NIFTY:[-0.450,34.0] },
     rules: { BTC:[-0.279,29.4], ETH:[-0.161,32.1], SOL:[-0.071,36.0], BNB:[-0.246,29.7],
              XRP:[-0.113,34.9], DOGE:[-0.106,34.8], ADA:[-0.041,37.2], LINK:[ 0.019,38.5],
              GOLD:[-0.057,36.9], NIFTY:[-0.106,37.5] },
   },
   '1d': {
-    crt:   { BTC:[ 0.058,46.9], ETH:[ 0.085,46.6], SOL:[-0.017,44.9], BNB:[ 0.082,48.6],
-             XRP:[-0.053,44.9], DOGE:[-0.022,45.0], ADA:[ 0.013,48.5], LINK:[-0.038,44.7],
-             GOLD:[ 0.068,48.1], NIFTY:[-0.231,37.2] },
     rules: { BTC:[-0.111,33.5], ETH:[ 0.048,40.4], SOL:[-0.076,35.0], BNB:[-0.014,37.5],
              XRP:[-0.064,35.4], DOGE:[ 0.018,39.1], ADA:[ 0.009,36.2], LINK:[-0.061,35.2],
              GOLD:[ 0.051,39.0], NIFTY:[ 0.022,38.6] },
@@ -46,19 +36,28 @@ const CELLS = {
 };
 
 // Timeframe verdicts from the engine totals across all instruments.
-// `oos` = trades entered after 9 Aug 2026, data the August run never saw.
+// `oos` = for rules, trades entered after 9 Aug 2026, data the August run never
+// saw; for smc, the most recent 30% of each instrument's history.
 // Where it exists the verdict uses the WORSE of the two: a backtest that
 // fails on fresh data has not earned a pass.
+//
+// SMC measured 8 Dec 2026 with the Strategy Lab backtester (webui/lab), same
+// entry/stop/fee rules as above but 30 bars to resolve and LONG history, because
+// it trades rarely: BTC ETH SOL BNB XRP GOLD EURUSD GBPUSD NIFTY, up to 20,000
+// bars each (15m from May 2026, 1h from Aug 2024, 4h from Jun 2021, 1d from 2018).
+// No instrument reached 30 trades on any timeframe, so there are no per-
+// instrument SMC cells: the checklist reports them as unknown. NIFTY gave none
+// (1000 bars is all the backend serves). 5m not measured.
 const TF_TOTALS = {
-  '15m': { crt: -0.532, rules: -0.375,
-           note: 'every measured 15m cell is worse than the same instrument at 1h' },
-  '1h':  { crt: -0.532, rules: -0.375,
-           note: 'both engines reliably negative here; CI entirely below zero' },
-  '4h':  { crt: -0.087, rules: -0.116, oos: { crt: -0.106, rules: -0.099 },
-           note: 'reliably negative on both engines, before and after 9 Aug' },
-  '1d':  { crt:  0.001, rules: -0.017, oos: { crt: -0.172, rules: -0.041 },
-           note: 'CRT looked positive in August (+0.042R) but lost -0.172R on the '
-               + '295 signals since (CI -0.324 .. -0.021); rules is slightly negative, no edge' },
+  '15m': { smc: -0.133, rules: -0.375, oos: { smc: -0.231 },
+           note: 'SMC: 106 trades, 41% wins, CI -0.48 .. +0.22; about break-even on crypto (-0.003R), '
+               + 'forex loses heavily at a 0.10% cost. Rules: every measured 15m cell is worse than 1h' },
+  '1h':  { smc: -0.346, rules: -0.375, oos: { smc: -0.160 },
+           note: 'SMC: 108 trades, 27% wins, CI -0.65 .. -0.03, reliably negative; rules also negative' },
+  '4h':  { smc: -0.294, rules: -0.116, oos: { smc: -0.041, rules: -0.099 },
+           note: 'SMC: 57 trades since 2021, 32% wins, CI -0.61 .. +0.03; rules reliably negative' },
+  '1d':  { smc: -0.151, rules: -0.017, oos: { smc: -0.329, rules: -0.041 },
+           note: 'SMC: only 8 trades since 2018, too few to judge; rules slightly negative, no edge' },
 };
 
 const FEE_ROUND_TRIP = 0.0010;   // keep in step with ml/measure.py

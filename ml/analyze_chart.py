@@ -2,19 +2,20 @@
 """Signal dispatcher.
 
 Reads a JSON payload from stdin:
-    {"symbol": str, "timeframe": str, "engine": "crt"|"rules"|"llm", "data": [OHLCV...]}
+    {"symbol": str, "timeframe": str, "engine": "smc"|"rules"|"llm", "data": [OHLCV...]}
 Each OHLCV item: {time: epoch_ms, open, high, low, close, volume}
 Writes the signal result as JSON to stdout.
 
 ENGINES
-    crt (default)  Candle Range Theory + Turtle-Body sweep filter. Best net
-                   result measured here (+0.095R at 4h entries / 1D range).
+    smc (default)  Smart Money Concepts with candle entry confirmation: HTF
+                   structure bias, liquidity sweep, structure shift, order
+                   block / FVG, engulfing or hammer. See ml/smc_signal.py.
     rules          Weighted indicator votes. Restored on request; measured
                    worst of the four, kept as a comparison baseline.
     llm            An LLM calls the direction; Python computes every price.
 
-The indicator-vote "rules" engine and the CRT+TBS engine were both removed
-after measurement — see TRADING-CHECKLIST.md. Both are recoverable from git.
+CRT + TBS was removed on 8 Dec 2026 and replaced by SMC, at the user's request
+after it lost money on every timeframe measured. It is recoverable from git.
 """
 import json
 import sys
@@ -41,8 +42,8 @@ def build_dataframe(raw: list) -> pd.DataFrame:
     return df
 
 
-DEFAULT_ENGINE = "crt"
-ENGINES = ("crt", "rules", "llm")
+DEFAULT_ENGINE = "smc"
+ENGINES = ("smc", "rules", "llm")
 
 
 def main():
@@ -63,12 +64,11 @@ def main():
         if len(df) < 20:
             result = {"signal": "HOLD", "confidence": 0,
                       "reason": "Insufficient data (<20 candles)"}
-        elif engine == "crt":
-            # Candle Range Theory + Turtle-Body sweep filter. Restored on
-            # request. Its best configuration (4h entries / 1D range) is the
-            # highest net result measured in this project at +0.095R.
-            import crt_signal
-            result = crt_signal.analyse(df, symbol, timeframe)
+        elif engine == "smc":
+            # Smart Money Concepts with candle confirmation. Every step is a
+            # fixed rule; see the module docstring and its measured results.
+            import smc_signal
+            result = smc_signal.analyse(df, symbol, timeframe)
         elif engine == "rules":
             # Restored on request. Measured worse than both other engines — see
             # its module docstring — and deliberately NOT the default.

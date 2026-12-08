@@ -47,7 +47,7 @@ const server = new McpServer(
   {
     instructions:
       'Tiyaa is the user\'s own market-analysis tool (Indian indices, stocks and F&O, MCX, Delta/Binance crypto, '
-      + 'forex, US stocks). Tools are read-only. Its numbers are descriptive. Its CRT engine\'s BUY/SELL calls '
+      + 'forex, US stocks). Tools are read-only. Its numbers are descriptive. Its SMC engine\'s BUY/SELL calls '
       + 'come with the engine\'s MEASURED after-cost results, which have been negative on every timeframe: report '
       + 'those alongside any signal and do not present a signal as a recommendation. There is deliberately no '
       + 'combined score across timeframes; do not invent one.',
@@ -76,7 +76,7 @@ server.registerTool('tiyaa_analyze', {
 // 2. Engine signals per timeframe ----------------------------------------
 server.registerTool('tiyaa_signals', {
   title: 'Engine BUY/SELL per timeframe with stop and target',
-  description: 'Tiyaa\'s CRT engine on 5m, 15m, 1H, 4H and 1D: BUY / SELL / no setup, entry, stop-loss, target, '
+  description: 'Tiyaa\'s SMC engine (smart money concepts with candle confirmation) on 5m, 15m, 1H, 4H and 1D: BUY / SELL / no setup, entry, stop-loss, target, '
     + 'reward:risk, how long the setup stays valid, the checklist verdict, and what the engine has MEASURED on '
     + 'that timeframe after 0.10% costs (negative everywhere so far; 5m never measured). Read-only: nothing is '
     + 'stored. ' + SYMBOL_HELP,

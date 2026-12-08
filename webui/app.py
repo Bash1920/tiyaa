@@ -142,7 +142,9 @@ def lab_batch():
             try:
                 r = registry.run(key, sym, tf, bars, None, fee)
                 rows.append({"strategy": key, "name": r["strategy"]["name"], "symbol": sym, "fee": r["fee"],
-                             "bars": r["data"]["bars"], "all": r["all"], "recent": r["recent"],
+                             "bars": r["data"]["bars"], "source": r["data"]["source"], "from": r["data"]["from"],
+                             "capped": r["data"].get("capped"), "params": r["params"],
+                             "all": r["all"], "first": r["first"], "recent": r["recent"],
                              "p_random_beats": r["p_random_beats"], "verdict": r["verdict"], "now": r["now"]})
             except Exception as e:
                 rows.append({"strategy": key, "symbol": sym, "error": str(e).splitlines()[0]})

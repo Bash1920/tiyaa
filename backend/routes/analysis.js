@@ -13,13 +13,13 @@ router.post('/analyze-chart', async (req, res) => {
     // Engines can need different amounts of history; ask for what each one
     // actually needs rather than degrading it into a permanent HOLD.
     const ENGINE_LOOKBACK = {};
-    const requestedEngine = (req.body?.engine || 'crt').toLowerCase();
+    const requestedEngine = (req.body?.engine || 'smc').toLowerCase();
     const lookbackPeriods = req.body?.lookbackPeriods
       ?? ENGINE_LOOKBACK[requestedEngine] ?? 200;
     // Treat an absent OR empty timeframe as the default; only a non-empty,
     // unrecognised value is an error.
     const timeframe = (req.body?.timeframe || '1h');
-    // 'crt' (default), 'rules' or 'llm'. Explicit per request rather than a global
+    // 'smc' (default), 'rules' or 'llm'. Explicit per request rather than a global
     // switch — an engine you have to remember to set is one you will forget.
     const engine = requestedEngine;
     if (!symbol) return res.status(400).json({ error: 'symbol is required' });

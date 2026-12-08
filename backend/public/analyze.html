@@ -345,7 +345,7 @@ function showTab(d) {
 }
 
 // ---------- Engine signals by timeframe ----------
-// Tiyaa's default engine (CRT) on each timeframe, with entry / stop / target
+// Tiyaa's default engine (SMC) on each timeframe, with entry / stop / target
 // and what that engine MEASURED on that timeframe after costs. Read-only (no
 // signal is stored) and deliberately no combined score across timeframes.
 async function loadSignals(s) {
@@ -391,8 +391,8 @@ function renderSignals(d) {
   $('sigbox').innerHTML = `<div class="card"><h3>Engine signals by timeframe · ${esc(d.engine.toUpperCase())}</h3>
     <div class="scroll"><table><thead><tr><th>TF</th><th>Signal</th><th>Entry</th><th>Stop-loss</th><th>Target</th><th>R:R</th><th>Valid</th><th>Measured after costs</th><th>Checklist</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <div class="note">CRT: a higher-timeframe candle sweeps the previous candle's high or low and closes back inside — the trade goes against the sweep, stop beyond the wick, target the far side of the range.
-      ${any ? 'Hover a signal for the setup. ' : 'No timeframe has a setup right now — the engine only fires after a sweep and rejection. '}
+    <div class="note">SMC: with the higher timeframe's structure as bias, price sweeps a swing low (high), shifts structure with a strong candle, returns to the order block or fair value gap and prints an engulfing or hammer (shooting star) candle; stop beyond the sweep, target the high (low) of the move.
+      ${any ? 'Hover a signal for the setup. ' : 'No timeframe has a setup right now — the engine only fires after a sweep, a structure shift and a confirmation candle in the zone. '}
       <b>Measured after 0.10% round-trip costs, no timeframe of this engine has shown a profit</b>; 5m was never measured. Each timeframe stands alone — there is deliberately no combined score.
       These rows are not stored in the track record; the Signals page is the measured one.</div></div>`;
 }

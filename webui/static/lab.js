@@ -220,4 +220,15 @@ async function loadLog() {
     <tbody>${body}</tbody></table></div>`;
 }
 
-loadStrategies().then(() => showTab(qs('tab') || 'test'));
+// Opened from Analyze's "details" link: fill in the test and run it.
+const pre = { strategy: qs('strategy'), s: qs('s'), tf: qs('tf'), bars: qs('bars') };
+loadStrategies().then(() => {
+  showTab(qs('tab') || 'test');
+  if (pre.strategy && strategies.some((x) => x.key === pre.strategy) && pre.s) {
+    $('strat').value = pre.strategy; showStrategy();
+    $('sym').value = pre.s;
+    if (pre.tf && [...$('tf').options].some((o) => o.value === pre.tf)) $('tf').value = pre.tf;
+    if (pre.bars) $('bars').value = pre.bars;
+    $('run').click();
+  }
+});

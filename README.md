@@ -51,7 +51,7 @@ manually (`AAPL`, `BTC-USD`, `GC=F`, `^NSEI`, …).
 | `GET /api/v1/signals/:symbol?limit=20` | signal history (SQLite) |
 | `GET /api/v1/market-data/:symbol?timeframe=5m` | normalized OHLCV candles |
 | `GET /api/v1/insight/:symbol?tf=1h` | multi-timeframe description for the Analyze page (read-only) |
-| `GET /api/v1/signal-board/:symbol` | CRT engine on 5m/15m/1h/4h/1d with entry/stop/target and measured results (read-only) |
+| `GET /api/v1/signal-board/:symbol` | SMC engine on 5m/15m/1h/4h/1d with entry/stop/target and measured results (read-only) |
 | `GET /api/v1/fno/:symbol?expiry=&strikes=10` | futures, option chain, PCR, max pain, opening OI brief (Indian F&O; live from Groww when configured, else Upstox daily) |
 | `GET /api/v1/quote/:symbol` | live NSE/BSE quote from Groww (404 when Groww is not configured) |
 | `GET /api/v1/quote/status` | whether Groww is configured and signed in (never shows keys) |
@@ -64,7 +64,8 @@ Timeframes: `5m`, `15m`, `1h`, `1d` (plus `1m`, `30m`, `1wk` on the API).
 
 `webui/` is a Flask front end over the backend: **India Live** (index quotes and an opening OI brief per
 index), **F&O** (futures, live option chain, OI chart), **Analyze** (any instrument: chart, levels, engine
-signals per timeframe with their measured results) and **Strategy Lab** (phase 2). It forwards read-only
+signals per timeframe with their measured results, and a **Strategy tests** section that backtests the Lab's
+strategies on the instrument being viewed) and **Strategy Lab** (phase 2). It forwards read-only
 GET requests to the backend, so the backend must be running too.
 
 ```bash
@@ -83,7 +84,7 @@ the history and against a coin flip with the same entries and exits, and logged 
 
 Strategies are Python files in `webui/lab/strategies/`. Copy `_template.py`, edit `signals()`, then press
 **Reload strategies** on the page. Starter set: Donchian breakout, EMA crossover, RSI-2 pullback, Bollinger
-re-entry, London opening-range breakout, plus the current CRT + TBS and rules engines for comparison.
+re-entry, London opening-range breakout, plus the current SMC and rules engines for comparison.
 Crypto data comes from Binance, forex and US instruments from Yahoo, Indian instruments through the backend
 (capped at 1000 bars).
 

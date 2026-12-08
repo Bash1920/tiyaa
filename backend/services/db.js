@@ -70,7 +70,7 @@ for (const col of [
   // Which engine produced this row. Without it the history cannot be grouped
   // by engine — which is how the rules engine ran up 13,500 losing signals
   // before anyone could count them per-engine. model_version is a poor proxy:
-  // CRT reports 'crt-tbs:1h->4h', so it varies with configuration.
+  // SMC reports 'smc:1h->4h' (CRT, now removed, reported 'crt-tbs:1h->4h'), so it varies with configuration.
   'engine TEXT',
 ]) {
   try { db.exec(`ALTER TABLE trading_signals ADD COLUMN ${col}`); } catch { /* already exists */ }

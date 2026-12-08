@@ -1,6 +1,6 @@
 // GET /api/v1/signal-board/:symbol
 //
-// Tiyaa's default engine (CRT) run on each timeframe for one instrument, with
+// Tiyaa's default engine (SMC) run on each timeframe for one instrument, with
 // entry, stop and target, plus what that engine has MEASURED on that
 // timeframe, so a reader sees how far to trust each line.
 //
@@ -17,11 +17,11 @@ const checklist = require('../services/checklist');
 
 const router = express.Router();
 
-// CRT needs a higher timeframe to form its range (5m->15m, 15m->1h, 1h->4h,
+// SMC reads its bias from the next timeframe up (5m->15m, 15m->1h, 1h->4h,
 // 4h->1D, 1d->1W); weekly has none, so it is not on the board.
 const FRAMES = ['5m', '15m', '1h', '4h', '1d'];
 const BARS = 300;
-const ENGINE = 'crt';
+const ENGINE = 'smc';
 const cache = new Map();
 const CACHE_MS = 30_000;
 
@@ -48,8 +48,9 @@ async function frame(symbol, tf) {
       freshness: sig.freshness || null,
       valid_until: sig.valid_until_iso || null,
       bars_left: sig.bars_left ?? null,
-      htf: sig.crt?.htf || null,
-      rr_below_1: Boolean(sig.crt?.rr_below_1),
+      htf: sig.smc?.htf || null,
+      bias: sig.smc?.bias || null,
+      rr_below_1: Boolean(sig.smc?.rr_below_1),
       measured: {
         timeframe_net_r: typeof measured === 'number' ? measured : null,
         timeframe_oos_r: typeof oos === 'number' ? oos : null,

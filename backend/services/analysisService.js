@@ -57,7 +57,7 @@ function withTiming(result) {
   return result;
 }
 
-async function analyzeSymbol(symbol, timeframe = '1h', lookback = 200, engine = 'crt') {
+async function analyzeSymbol(symbol, timeframe = '1h', lookback = 200, engine = 'smc') {
   const candles = await marketData.fetchCandles(symbol, timeframe, lookback);
   if (candles.length < 20) throw new Error(`insufficient data: ${candles.length} candles`);
 

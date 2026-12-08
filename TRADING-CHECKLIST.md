@@ -1,5 +1,24 @@
 # Instrument / timeframe / engine — measured checklist
 
+> **8 Dec 2026: CRT + TBS was REMOVED and SMC is the default engine.** SMC is
+> smart money concepts as fixed rules (higher-timeframe structure bias, liquidity
+> sweep, structure shift with a 1 x ATR candle, order block or FVG in discount,
+> engulfing / hammer confirmation, stop beyond the sweep, target the move's high,
+> R:R >= 1.5; see ml/smc_signal.py). Measured with the Strategy Lab backtester at
+> 0.10% round trip, 30 bars to resolve, pooled over BTC ETH SOL BNB XRP GOLD
+> EURUSD GBPUSD (NIFTY gave no trades in the 1000 bars available):
+>
+> | timeframe | trades | win rate | net per trade | 95% range | recent 30% |
+> |---|---|---|---|---|---|
+> | 15m (since May 2026) | 106 | 41% | −0.133R | −0.48 … +0.22 | −0.231R |
+> | 1h (since Aug 2024) | 108 | 27% | −0.346R | −0.65 … −0.03 | −0.160R |
+> | 4h (since Jun 2021) | 57 | 32% | −0.294R | −0.61 … +0.03 | −0.041R |
+> | 1d (since 2018) | 8 | 25% | −0.151R | too few | — |
+>
+> No timeframe is positive. It trades rarely (about one setup per 1,000 bars per
+> instrument), so no single instrument reached 30 trades. The text below this
+> note is the earlier history and mentions engines that no longer exist.
+
 > **The rules engine was REMOVED on 8 Aug 2026.** The table below is what it
 > measured before deletion: 18 instrument x timeframe pairs, ~13,500 signals,
 > not one positive after cost. It is kept as the evidence for that decision and
