@@ -52,16 +52,64 @@ manually (`AAPL`, `BTC-USD`, `GC=F`, `^NSEI`, …).
 | `GET /api/v1/market-data/:symbol?timeframe=5m` | normalized OHLCV candles |
 | `GET /api/v1/insight/:symbol?tf=1h` | multi-timeframe description for the Analyze page (read-only) |
 | `GET /api/v1/signal-board/:symbol` | CRT engine on 5m/15m/1h/4h/1d with entry/stop/target and measured results (read-only) |
-| `GET /api/v1/fno/:symbol?expiry=&strikes=10` | futures, option chain, PCR, max pain, opening OI brief (Indian F&O, via Upstox) |
+| `GET /api/v1/fno/:symbol?expiry=&strikes=10` | futures, option chain, PCR, max pain, opening OI brief (Indian F&O; live from Groww when configured, else Upstox daily) |
+| `GET /api/v1/quote/:symbol` | live NSE/BSE quote from Groww (404 when Groww is not configured) |
+| `GET /api/v1/quote/status` | whether Groww is configured and signed in (never shows keys) |
 | `GET /health` | health check |
 | `WS /ws` | `{action:"subscribe", symbol, timeframe}` → pushed `{type:"signal"}` every 60s |
 
 Timeframes: `5m`, `15m`, `1h`, `1d` (plus `1m`, `30m`, `1wk` on the API).
 
+## Web UI (Python + Flask)
+
+`webui/` is a Flask front end over the backend: **India Live** (index quotes and an opening OI brief per
+index), **F&O** (futures, live option chain, OI chart), **Analyze** (any instrument: chart, levels, engine
+signals per timeframe with their measured results) and **Strategy Lab** (phase 2). It forwards read-only
+GET requests to the backend, so the backend must be running too.
+
+```bash
+cd ~/adirah-replica/webui && python3.12 -m venv venv && venv/bin/pip install -r requirements.txt   # once
+cd ~/adirah-replica/webui && venv/bin/python app.py      # http://localhost:5055
+```
+
+`TIYAA_URL` (default `http://localhost:3000`) and `TIYAA_UI_PORT` (default `5055`) override the defaults.
+
+### Strategy Lab
+
+`webui/lab/` backtests strategy files on any instrument under the same rules as `ml/measure.py`: entry at
+the next bar's open, a bar touching stop and target counts as the loss, and costs per market (crypto 0.10%,
+forex 0.02%, other 0.05% round trip; override in the page). Every run is checked on the most recent 30% of
+the history and against a coin flip with the same entries and exits, and logged to `webui/lab/runs.jsonl`.
+
+Strategies are Python files in `webui/lab/strategies/`. Copy `_template.py`, edit `signals()`, then press
+**Reload strategies** on the page. Starter set: Donchian breakout, EMA crossover, RSI-2 pullback, Bollinger
+re-entry, London opening-range breakout, plus the current CRT + TBS and rules engines for comparison.
+Crypto data comes from Binance, forex and US instruments from Yahoo, Indian instruments through the backend
+(capped at 1000 bars).
+
+## Live Indian data from Groww (optional)
+
+With a Groww Trade API subscription, NSE/BSE candles, a live quote strip, and a live option chain
+(LTP, OI, IV, greeks, refreshed every 30 s) come from Groww. Without keys nothing changes: Upstox
+and Yahoo serve as before, and any Groww failure falls back to them. MCX stays on Upstox (Groww's
+API has no MCX). Tiyaa only calls Groww's market-data endpoints; it never places orders.
+
+1. At groww.in/trade-api/api-keys choose **Generate TOTP token**. Keep the token and the TOTP secret
+   (the base32 text behind the QR code).
+2. Add both to `backend/.env` yourself:
+   ```
+   GROWW_API_KEY=<the TOTP token>
+   GROWW_TOTP_SECRET=<the base32 secret>
+   ```
+3. Restart the backend and open `http://localhost:3000/api/v1/quote/status`: `token_ok: true` means
+   it signed in. The token expires at 06:00 IST daily and Tiyaa renews it on its own.
+
+`INDIA_DATA=upstox` turns Groww off without removing the keys.
+
 ## Tiyaa as an MCP server
 
 `backend/mcp/tiyaa-mcp.mjs` exposes Tiyaa's analysis to Claude (or any MCP client) as read-only tools:
-`tiyaa_analyze`, `tiyaa_signals`, `tiyaa_fno`, `tiyaa_opening_oi_brief`, `tiyaa_candles`. It wraps a running
+`tiyaa_analyze`, `tiyaa_signals`, `tiyaa_fno`, `tiyaa_opening_oi_brief`, `tiyaa_candles`, `tiyaa_quote`. It wraps a running
 backend (`TIYAA_URL`, default `http://localhost:3000`), stores nothing and needs no keys. Register it once:
 
 ```bash

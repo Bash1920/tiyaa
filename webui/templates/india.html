@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}India Live{% endblock %}
+{% block body %}
+<h1>India Live</h1>
+<p class="lead">Index quotes refresh every 5 s and the OI briefs every 60 s while this tab is open.
+  Live data comes from your Groww Trade API; without it, Upstox's free data is shown.</p>
+
+<div id="quotes" class="grid g5"></div>
+
+<div class="section">
+  <div class="row"><h2 style="margin:0">Opening OI brief</h2><span class="spacer"></span>
+    <span class="muted" style="font-size:12px">nearest weekly expiry · ±10 strikes</span></div>
+  <p class="note" style="margin-top:4px"><span id="caveat"></span></p>
+  <div id="briefs" class="grid g2"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='fno-render.js') }}"></script>
+<script src="{{ url_for('static', filename='india.js') }}"></script>
+{% endblock %}

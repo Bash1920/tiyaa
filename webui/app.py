@@ -1,0 +1,159 @@
+"""Tiyaa web UI (Flask).
+
+A Python front end over the Tiyaa backend (Node, port 3000), which owns every
+data feed: Groww (live NSE/BSE, when keys are in backend/.env), Upstox, Delta,
+Binance and Yahoo. This app serves the pages and forwards READ-ONLY GET
+requests to a short allow-list of backend endpoints, so the browser only ever
+talks to one origin and there is a single data layer.
+
+It places no orders and stores nothing. Run:
+
+    cd ~/adirah-replica/webui && venv/bin/python app.py      # http://localhost:5055
+"""
+import os
+from urllib.parse import quote
+
+import requests
+from flask import Flask, Response, abort, jsonify, render_template, request
+
+TIYAA_URL = os.environ.get("TIYAA_URL", "http://localhost:3000").rstrip("/")
+PORT = int(os.environ.get("TIYAA_UI_PORT", "5055"))
+
+# Backend endpoints the UI may read. Everything here is a GET with no side
+# effects; anything else (analysis POSTs that store signals, etc.) is refused.
+ALLOWED = {"insight", "signal-board", "fno", "quote", "market-data", "signals"}
+
+START_HINT = "cd ~/adirah-replica/backend && TIYAA_EXITS=legacy npm start"
+
+app = Flask(__name__)
+
+
+@app.get("/")
+def india():
+    return render_template("india.html", page="india")
+
+
+@app.get("/fno")
+def fno():
+    return render_template("fno.html", page="fno")
+
+
+@app.get("/analyze")
+def analyze():
+    return render_template("analyze.html", page="analyze")
+
+
+@app.get("/lab")
+def lab():
+    return render_template("lab.html", page="lab")
+
+
+@app.get("/api/health")
+def health():
+    """Is the backend up, and is Groww signed in? Never exposes keys."""
+    out = {"backend": TIYAA_URL, "backend_ok": False, "groww": None}
+    try:
+        out["backend_ok"] = requests.get(f"{TIYAA_URL}/health", timeout=5).ok
+        g = requests.get(f"{TIYAA_URL}/api/v1/quote/status", timeout=5)
+        if g.ok:
+            out["groww"] = g.json()
+    except requests.RequestException:
+        out["hint"] = START_HINT
+    return jsonify(out)
+
+
+@app.get("/api/<path:sub>")
+def proxy(sub):
+    if sub.split("/", 1)[0] not in ALLOWED:
+        abort(404)
+    try:
+        r = requests.get(
+            f"{TIYAA_URL}/api/v1/{quote(sub, safe='/')}",
+            params=request.args,
+            timeout=180,   # a cold F&O snapshot can take a while
+        )
+    except requests.RequestException as e:
+        return jsonify(
+            available=False,
+            error="Tiyaa backend not reachable",
+            details=f"{e.__class__.__name__}. Start it with: {START_HINT}",
+        ), 503
+    return Response(
+        r.content,
+        status=r.status_code,
+        content_type=r.headers.get("content-type", "application/json"),
+    )
+
+
+# ---------------------------------------------------------------- Strategy Lab
+# Runs strategy files from lab/strategies/ on historical bars. JSON bodies only
+# (a cross-site form cannot send one without a CORS preflight, which this app
+# never answers), and no endpoint here writes or runs code sent by the browser:
+# strategies are files the user adds to the folder.
+from lab import registry  # noqa: E402
+from lab.data import BAR  # noqa: E402
+
+
+def _lab_args(j):
+    tf = j.get("timeframe", "1h")
+    if tf not in BAR:
+        raise ValueError(f"timeframe must be one of {', '.join(BAR)}")
+    fee = j.get("fee_pct")
+    fee = None if fee in (None, "") else float(fee) / 100
+    return tf, int(j.get("bars") or 3000), fee
+
+
+@app.get("/lab/api/strategies")
+def lab_strategies():
+    return jsonify(strategies=registry.list_strategies(),
+                   folder=str(registry.STRAT_DIR), template=str(registry.STRAT_DIR / "_template.py"))
+
+
+@app.get("/lab/api/template")
+def lab_template():
+    return Response((registry.STRAT_DIR / "_template.py").read_text(), content_type="text/plain; charset=utf-8")
+
+
+@app.post("/lab/api/run")
+def lab_run():
+    j = request.get_json(force=False, silent=True)
+    if not isinstance(j, dict):
+        return jsonify(error="JSON body required"), 415
+    try:
+        tf, bars, fee = _lab_args(j)
+        return jsonify(registry.run(j.get("strategy", ""), j.get("symbol", ""), tf, bars, j.get("params") or {}, fee))
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/lab/api/batch")
+def lab_batch():
+    """Several strategies x several symbols, one timeframe. Summary rows only."""
+    j = request.get_json(force=False, silent=True)
+    if not isinstance(j, dict):
+        return jsonify(error="JSON body required"), 415
+    try:
+        tf, bars, fee = _lab_args(j)
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+    rows = []
+    for key in (j.get("strategies") or [])[:12]:
+        for sym in (j.get("symbols") or [])[:12]:
+            try:
+                r = registry.run(key, sym, tf, bars, None, fee)
+                rows.append({"strategy": key, "name": r["strategy"]["name"], "symbol": sym, "fee": r["fee"],
+                             "bars": r["data"]["bars"], "all": r["all"], "recent": r["recent"],
+                             "p_random_beats": r["p_random_beats"], "verdict": r["verdict"], "now": r["now"]})
+            except Exception as e:
+                rows.append({"strategy": key, "symbol": sym, "error": str(e).splitlines()[0]})
+    return jsonify(timeframe=tf, rows=rows)
+
+
+@app.get("/lab/api/runs")
+def lab_runs():
+    return jsonify(registry.runs())
+
+
+if __name__ == "__main__":
+    # Local only: bound to 127.0.0.1, no debugger exposed.
+    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)

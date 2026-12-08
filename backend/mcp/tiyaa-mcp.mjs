@@ -26,10 +26,13 @@ async function get(path) {
     throw new Error(`Tiyaa backend not reachable at ${BASE} (${e.message}). `
       + 'Start it with: cd ~/adirah-replica/backend && TIYAA_EXITS=legacy npm start');
   }
+  const body = await res.json().catch(() => null);
   if (res.status === 404) {
+    // A route that answers "not available" (e.g. no Groww keys) says why;
+    // a bare 404 means the server predates the route.
+    if (body?.reason) throw new Error(body.reason);
     throw new Error(`${path.split('?')[0]} is not on the running Tiyaa server — it is older than this MCP server; restart it.`);
   }
-  const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.details || body?.error || `Tiyaa HTTP ${res.status}`);
   return body;
 }
@@ -147,7 +150,7 @@ server.registerTool('tiyaa_opening_oi_brief', {
 // 5. Raw candles ---------------------------------------------------------
 server.registerTool('tiyaa_candles', {
   title: 'OHLCV candles',
-  description: 'Completed OHLCV bars from the same feed Tiyaa uses (Upstox for NSE/BSE/MCX, Delta for .P '
+  description: 'Completed OHLCV bars from the same feed Tiyaa uses (Groww when configured, else Upstox, for NSE/BSE; Upstox for MCX; Delta for .P '
     + 'perpetuals, Binance for crypto, Yahoo otherwise). time is epoch ms. ' + SYMBOL_HELP,
   inputSchema: {
     symbol: z.string().describe(SYMBOL_HELP),
@@ -157,6 +160,18 @@ server.registerTool('tiyaa_candles', {
   annotations: READ_ONLY,
 }, async ({ symbol, timeframe, limit }) => {
   try { return text(await get(`/api/v1/market-data/${enc(symbol)}?timeframe=${timeframe}&limit=${limit}`)); }
+  catch (e) { return fail(e); }
+});
+
+server.registerTool('tiyaa_quote', {
+  title: 'Live quote (NSE/BSE)',
+  description: 'Live LTP, day change, bid/ask, day range and depth for an NSE/BSE stock or index, from the '
+    + "user's Groww Trade API. Only works when Groww keys are configured in Tiyaa's .env; otherwise it says so. "
+    + SYMBOL_HELP,
+  inputSchema: { symbol: z.string().describe(SYMBOL_HELP) },
+  annotations: READ_ONLY,
+}, async ({ symbol }) => {
+  try { return text(await get(`/api/v1/quote/${enc(symbol)}`)); }
   catch (e) { return fail(e); }
 });
 

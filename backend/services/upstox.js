@@ -275,7 +275,7 @@ const toDay = (r) => ({
   open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] || 0, oi: +r[6] || 0,
 });
 
-async function dailyWithOI(key) {
+async function pastRows(key) {
   const enc = encodeURIComponent(key);
   const today = ymd(Date.now());
   let past = pastDays.get(key);
@@ -284,6 +284,20 @@ async function dailyWithOI(key) {
     past = { day: today, rows: rows.map(toDay) };
     pastDays.set(key, past);
   }
+  return past;
+}
+
+// Completed daily rows (with OI) before `beforeDate` (YYYY-MM-DD), oldest
+// first. Fetched once per IST day, so the Groww chain can compare its live OI
+// with the previous session's close at no repeated cost.
+async function dailyBefore(key, beforeDate) {
+  const past = await pastRows(key);
+  return past.rows.filter((d) => d.date < beforeDate).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+async function dailyWithOI(key) {
+  const enc = encodeURIComponent(key);
+  const past = await pastRows(key);
   // Today's candle changes during the session; cache it briefly so a page
   // refresh does not refetch every contract.
   let lv = liveDays.get(key);
@@ -300,5 +314,5 @@ async function dailyWithOI(key) {
 
 module.exports = {
   enabled, isIndian, instrumentKey, fetchCandles, status, TF_UNIT,
-  loadInstruments: freshInstruments, dailyWithOI, ymd,
+  loadInstruments: freshInstruments, dailyWithOI, dailyBefore, ymd,
 };

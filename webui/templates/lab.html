@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Strategy Lab{% endblock %}
+{% block body %}
+<div class="row"><h1 style="margin:0">Strategy Lab</h1><span class="spacer"></span>
+  <div class="chips">
+    <span class="chip tab on" data-tab="test">Test one</span>
+    <span class="chip tab" data-tab="compare">Compare</span>
+    <span class="chip tab" data-tab="add">Add a strategy</span>
+    <span class="chip tab" data-tab="log">Run log</span>
+  </div></div>
+<p class="lead">Backtest any strategy on any instrument before trusting it. Entries at the next bar's open, a bar touching
+  stop and target counts as the loss, costs included, and every result is checked against the recent 30% of the
+  history and a coin flip with the same entries and exits.</p>
+
+<!-- ---------------- test one ---------------- -->
+<section id="tab-test">
+  <div class="card">
+    <div class="grid" style="grid-template-columns:minmax(320px,1.2fr) 1fr;gap:20px">
+      <div>
+        <h3>Strategy</h3>
+        <select id="strat" style="width:100%"></select>
+        <div id="sdesc" class="note"></div>
+        <h3 style="margin-top:14px">Parameters</h3>
+        <div id="params" class="row" style="gap:8px"></div>
+      </div>
+      <div>
+        <h3>Instrument</h3>
+        <input id="sym" value="BTCUSD" style="width:100%" autocomplete="off">
+        <div class="chips" id="symchips" style="margin:8px 0"></div>
+        <div class="row">
+          <label class="muted" style="font-size:12px">Timeframe<br><select id="tf">
+            <option>5m</option><option>15m</option><option selected>1h</option><option>4h</option><option>1d</option></select></label>
+          <label class="muted" style="font-size:12px">Bars<br><input id="bars" type="number" value="3000" min="200" max="20000" step="500" style="width:100px"></label>
+          <label class="muted" style="font-size:12px">Cost % round trip<br><input id="fee" placeholder="auto" style="width:90px" title="auto: crypto 0.10%, forex 0.02%, other 0.05%"></label>
+          <span class="spacer"></span>
+          <button id="run" style="align-self:flex-end">Run backtest</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="result" class="section"></div>
+</section>
+
+<!-- ---------------- compare ---------------- -->
+<section id="tab-compare" hidden>
+  <div class="card">
+    <h3>Strategies</h3>
+    <div id="cmpstrats" class="row" style="gap:14px"></div>
+    <div class="row" style="margin-top:12px">
+      <label class="muted" style="font-size:12px">Instruments (comma separated)<br>
+        <input id="cmpsyms" value="BTCUSD, ETHUSD, XAUUSD, EURUSD, GBPUSD" style="width:420px"></label>
+      <label class="muted" style="font-size:12px">Timeframe<br><select id="cmptf">
+        <option>15m</option><option selected>1h</option><option>4h</option><option>1d</option></select></label>
+      <label class="muted" style="font-size:12px">Bars<br><input id="cmpbars" type="number" value="3000" style="width:100px"></label>
+      <span class="spacer"></span><button id="cmprun" style="align-self:flex-end">Compare</button>
+    </div>
+    <p class="note">Default parameters, costs set per market. The current engines run on every bar and take longer.</p>
+  </div>
+  <div id="cmpout" class="section"></div>
+</section>
+
+<!-- ---------------- add ---------------- -->
+<section id="tab-add" hidden>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Add a new strategy</h3>
+      <ol class="reads">
+        <li>Copy the template file in <code id="folder" class="mono"></code> to a new name, e.g. <code>my_vwap_bounce.py</code>.</li>
+        <li>Edit <code>NAME</code>, <code>PARAMS</code> and the <code>signals()</code> rule: for each bar, buy/sell/nothing, plus a stop and optional target.</li>
+        <li>Press <b>Reload strategies</b>: it appears in the list. No restart needed.</li>
+        <li>Or describe the idea to Claude in chat ("add a strategy that buys the first 5-minute pullback after…") and it writes the file.</li>
+      </ol>
+      <div class="row" style="margin-top:10px"><button id="reload" class="ghost">Reload strategies</button><span id="reloadmsg" class="muted" style="font-size:12px"></span></div>
+      <p class="note">Strategies are Python files you add yourself. The Lab never runs code typed into this page.</p>
+    </div>
+    <div class="card"><h3>Template</h3><pre id="tpl" class="mono" style="font-size:12px;white-space:pre-wrap;max-height:520px;overflow:auto;margin:0"></pre></div>
+  </div>
+</section>
+
+<!-- ---------------- log ---------------- -->
+<section id="tab-log" hidden>
+  <div class="card" id="logout"><div class="empty"><span class="spin"></span>Loading…</div></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ url_for('static', filename='lab.js') }}"></script>
+{% endblock %}

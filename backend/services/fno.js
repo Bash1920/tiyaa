@@ -11,7 +11,14 @@
 // Prices are last traded prices from the day's candle, so an illiquid strike
 // can show a stale price; rows that have not traded in the latest session are
 // flagged and get no IV.
+//
+// With the user's Groww Trade API keys in .env, spot, futures and the option
+// chain (LTP, OI, IV, greeks) come live from Groww instead. Groww's chain has
+// no OI-change field, so OI change is live OI minus the previous session's
+// closing OI from Upstox's daily candles. Any Groww failure falls back to the
+// Upstox-only snapshot.
 const upstox = require('./upstox');
+const groww = require('./groww');
 const marketData = require('./marketData');
 
 // Yahoo-style resolved symbol -> F&O underlying name in the instrument list.
@@ -22,6 +29,7 @@ const INDEX_UNDERLYING = {
 const DAY_MS = 86400_000;
 const IST_MS = 5.5 * 3600_000;
 const CACHE_MS = 150_000;   // matches upstox.js LIVE_TTL_MS
+const LIVE_CACHE_MS = 15_000;   // Groww snapshot: ~5 requests, live data
 const cache = new Map();
 
 function underlyingFor(resolved) {
@@ -105,6 +113,21 @@ function row(d) {
   };
 }
 
+// A Groww live quote as a futures row.
+function liveRow(q) {
+  return {
+    date: q.last_trade_time ? istDate(q.last_trade_time) : istDate(Date.now()),
+    ltp: q.ltp,
+    change: q.change,
+    change_pct: q.change_pct,
+    oi: q.oi,
+    oi_change: q.oi_change,
+    oi_change_pct: q.oi_change_pct,
+    volume: q.volume,
+    high: q.high, low: q.low,
+  };
+}
+
 // The usual reading of price change against OI change.
 function buildup(r) {
   if (!r || r.change == null || r.oi_change == null || !r.oi_change) return null;
@@ -121,23 +144,49 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
 
   const cacheKey = `${und.name}|${expiry || ''}|${strikes}`;
   const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  if (hit && Date.now() - hit.at < (hit.ttl || CACHE_MS)) return hit.data;
 
   const { fo } = await upstox.loadInstruments();
   const now = Date.now();
   const mine = fo.filter((r) => r[0] === und.name && r[1] === und.exchange && expiryCloseMs(r[3]) > now);
   if (!mine.length) return { available: false, reason: `No live F&O contracts for ${und.name}` };
 
-  // Spot: last completed 1-minute bar of the underlying.
-  const spotCandles = await marketData.fetchCandles(resolved, '1m', 1).catch(() => []);
-  let spot = spotCandles.at(-1)?.close ?? null;
-  const spotTime = spotCandles.at(-1)?.time ?? null;
+  const useGroww = groww.enabled();
+  let liveErr = null;
+
+  // Spot: Groww's live LTP, else the last completed 1-minute bar.
+  let spot = null;
+  let spotTime = null;
+  if (useGroww) {
+    try {
+      const q = await groww.quote(resolved);
+      spot = q.ltp;
+      spotTime = q.last_trade_time || Date.now();
+    } catch (e) { liveErr = e.message; }
+  }
+  if (spot == null) {
+    const spotCandles = await marketData.fetchCandles(resolved, '1m', 1).catch(() => []);
+    spot = spotCandles.at(-1)?.close ?? null;
+    spotTime = spotCandles.at(-1)?.time ?? null;
+  }
 
   // ---- futures (up to three months)
   const futs = mine.filter((r) => r[2] === 'FUT').sort((a, b) => a[3] - b[3]).slice(0, 3);
-  const futData = await pool(futs, 3, (r) => upstox.dailyWithOI(r[6]));
+  let futData = null;
+  if (useGroww && !liveErr) {
+    try {
+      const g = await groww.futureQuotes(und.name, und.exchange, 3);
+      const byExp = new Map(g.map((q) => [q.expiry, q]));
+      futData = futs.map((r) => {
+        const q = byExp.get(istDate(r[3]));
+        return q && q.ltp != null ? { live: q } : { error: 'no Groww quote' };
+      });
+      if (futData.every((x) => x.error)) futData = null;
+    } catch (e) { liveErr = e.message; }
+  }
+  if (!futData) futData = await pool(futs, 3, (r) => upstox.dailyWithOI(r[6]));
   const futures = futs.map((r, i) => {
-    const q = row(futData[i]);
+    const q = futData[i]?.live ? liveRow(futData[i].live) : row(futData[i]);
     const T = (expiryCloseMs(r[3]) - now) / (365 * DAY_MS);
     return {
       expiry: istDate(r[3]), lot: r[5], ...q,
@@ -165,14 +214,54 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
   const shown = allStrikes.slice(Math.max(0, atmIdx - strikes), atmIdx + strikes + 1);
   const atm = allStrikes[atmIdx];
   const contracts = forExp.filter((r) => shown.includes(r[4]));
-  const optData = await pool(contracts, 10, (r) => upstox.dailyWithOI(r[6]));
+
+  // Live chain from Groww; OI change against the previous session's close.
+  let optRowsLive = null;
+  let liveFailed = 0;
+  if (useGroww && !liveErr) {
+    try {
+      const g = await groww.optionChain(und.exchange, und.name, exp);
+      if (!g.strikes.size) throw new Error('Groww returned an empty chain');
+      if (g.underlying_ltp) spot = g.underlying_ltp;
+      // The session the live numbers belong to: the futures' last trade date
+      // (before the open that is still the previous day), else today.
+      const sess = futures.map((f) => f.date).filter(Boolean).sort().at(-1) || istDate(now);
+      const prevs = await pool(contracts, 10, (r) => upstox.dailyBefore(r[6], sess));
+      optRowsLive = contracts.map((r, i) => {
+        const leg = g.strikes.get(r[4])?.[r[2]];
+        if (!leg || leg.ltp == null) { liveFailed++; return null; }
+        const prev = Array.isArray(prevs[i]) ? prevs[i].at(-1) : null;
+        if (!prev) liveFailed++;
+        // Groww OI and volume are in lots; Upstox (prev) and this panel use units.
+        const lot = r[5] || 1;
+        leg.oi = leg.oi != null ? leg.oi * lot : null;
+        leg.volume = leg.volume != null ? leg.volume * lot : null;
+        return {
+          date: sess,
+          ltp: leg.ltp,
+          change: prev ? leg.ltp - prev.close : null,
+          change_pct: prev && prev.close ? (leg.ltp - prev.close) / prev.close * 100 : null,
+          oi: leg.oi,
+          oi_change: prev && leg.oi != null ? leg.oi - prev.oi : null,
+          oi_change_pct: prev && prev.oi && leg.oi != null ? (leg.oi - prev.oi) / prev.oi * 100 : null,
+          volume: leg.volume,
+          high: null, low: null,
+          iv: leg.iv, delta: leg.delta, gamma: leg.gamma, theta: leg.theta, vega: leg.vega,
+          stale: !(leg.ltp > 0),
+        };
+      });
+    } catch (e) { liveErr = e.message; optRowsLive = null; liveFailed = 0; }
+  }
+  const optData = optRowsLive ? [] : await pool(contracts, 10, (r) => upstox.dailyWithOI(r[6]));
 
   const T = Math.max((expiryCloseMs(forExp[0][3]) - now) / (365 * DAY_MS), 1 / (365 * 24));
   const byStrike = new Map(shown.map((k) => [k, { strike: k, CE: null, PE: null }]));
   // Contracts whose data could not be fetched (rate limit, network). A chain
   // with holes would put the walls and PCR in the wrong place, so say so.
-  const failed = optData.filter((x) => x?.error).length + futData.filter((x) => x?.error).length;
+  const failed = (optRowsLive ? liveFailed : optData.filter((x) => x?.error).length)
+    + futData.filter((x) => x?.error).length;
   contracts.forEach((r, i) => {
+    if (optRowsLive) { byStrike.get(r[4])[r[2]] = optRowsLive[i]; return; }
     const q = row(optData[i]);
     if (q) q.stale = Boolean(session && q.date < session);
     byStrike.get(r[4])[r[2]] = q;
@@ -190,9 +279,11 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
     for (const t of ['CE', 'PE']) {
       const q = s[t];
       if (!q || q.stale || !forward) continue;
-      const iv = impliedVol(q.ltp, forward, s.strike, T, t);
-      q.iv = iv != null ? iv * 100 : null;
-      q.delta = iv != null ? delta(forward, s.strike, T, iv, t) : null;
+      if (q.iv == null) {   // Groww supplies IV and greeks; Upstox rows need them computed
+        const iv = impliedVol(q.ltp, forward, s.strike, T, t);
+        q.iv = iv != null ? iv * 100 : null;
+        q.delta = iv != null ? delta(forward, s.strike, T, iv, t) : null;
+      }
       q.buildup = buildup(q);
     }
   }
@@ -288,10 +379,13 @@ async function snapshot(resolved, { expiry = null, strikes = 15 } = {}) {
     },
     brief,
     incomplete: failed ? { failed, of: contracts.length + futs.length } : null,
-    source: 'upstox',
+    source: optRowsLive ? 'groww' : 'upstox',
+    live: Boolean(optRowsLive),
+    oi_change_basis: optRowsLive ? 'live OI minus the previous session close (Upstox daily)' : 'latest session vs previous session (Upstox daily)',
+    groww_error: useGroww && liveErr ? liveErr : null,
     timestamp: new Date().toISOString(),
   };
-  if (!failed) cache.set(cacheKey, { at: Date.now(), data });
+  if (!failed) cache.set(cacheKey, { at: Date.now(), ttl: optRowsLive ? LIVE_CACHE_MS : CACHE_MS, data });
   return data;
 }
 

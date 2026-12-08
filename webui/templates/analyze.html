@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Analyze{% endblock %}
+{% block body %}
+<form id="f" class="row">
+  <input id="sym" placeholder="Any instrument: NIFTY, NSE:RELIANCE, CRUDEOIL, BTCUSD.P, EURUSD, XAUUSD, AAPL…" style="width:420px" autocomplete="off">
+  <select id="tf" title="Chart and primary timeframe">
+    <option value="15m">15 min</option><option value="1h" selected>1 hour</option>
+    <option value="1d">1 day</option><option value="1w">1 week</option>
+  </select>
+  <button>Analyze</button>
+</form>
+<div class="chips" id="chips" style="margin:10px 0 16px"></div>
+<div id="out"><div class="empty">Enter any instrument.</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ url_for('static', filename='analyze.js') }}"></script>
+{% endblock %}

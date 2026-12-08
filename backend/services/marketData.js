@@ -1,11 +1,13 @@
 // Live OHLCV from two free, keyless sources:
 //   - Binance  (crypto, e.g. BTC-USD): genuinely live klines, no rate hassle
 //   - Delta    (Delta Exchange India perpetuals, e.g. BTCUSD.P): free, no login
-//   - Upstox   (NSE/BSE stocks and indices): free exchange candles, no login
+//   - Groww    (NSE/BSE, when the user's Trade API keys are in .env): live
+//   - Upstox   (NSE/BSE stocks and indices, MCX): free exchange candles, no login
 //   - Yahoo    (stocks/indices/futures): everything else, and the fallback
 // Normalizes to {time(ms), open, high, low, close, volume}.
 const db = require('./db');
 const upstox = require('./upstox');
+const groww = require('./groww');
 
 // How much history to request per interval — set to Yahoo's ACTUAL ceiling for
 // each one, not a conservative guess.
@@ -308,6 +310,7 @@ async function fetchFromYahoo(symbol, timeframe, limit) {
 function primarySource(resolved, symbol = null) {
   if (symbol && deltaProduct(symbol)) return 'delta';
   if (isCrypto(resolved)) return 'binance';
+  if (groww.enabled() && groww.covers(resolved)) return 'groww';
   if (upstox.enabled() && upstox.isIndian(resolved)) return 'upstox';
   return 'yahoo';
 }
@@ -317,7 +320,9 @@ function primarySource(resolved, symbol = null) {
 async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
   const resolved = resolveSymbol(symbol);
   const primary = primarySource(resolved, symbol);
-  const fallbacks = primary === 'delta' ? ['binance', 'yahoo'] : primary === 'yahoo' ? [] : ['yahoo'];
+  const fallbacks = primary === 'delta' ? ['binance', 'yahoo']
+    : primary === 'groww' ? (upstox.enabled() ? ['upstox', 'yahoo'] : ['yahoo'])
+    : primary === 'yahoo' ? [] : ['yahoo'];
   const keyFor = (src) => `${src}:${src === 'delta' ? deltaProduct(symbol) : resolved}:${timeframe}`;
 
   for (const src of [primary, ...fallbacks]) {
@@ -333,6 +338,7 @@ async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
   const fetchers = {
     delta: () => fetchFromDelta(deltaProduct(symbol), timeframe, fetchN),
     binance: () => fetchFromBinance(resolved, timeframe, fetchN),
+    groww: () => groww.fetchCandles(resolved, timeframe, fetchN),
     upstox: () => upstox.fetchCandles(resolved, timeframe, fetchN),
     yahoo: () => fetchFromYahoo(resolved, timeframe, fetchN),
   };

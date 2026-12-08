@@ -9,6 +9,7 @@ const marketDataRoutes = require('./routes/marketData');
 const insightRoutes = require('./routes/insight');
 const fnoRoutes = require('./routes/fno');
 const signalBoardRoutes = require('./routes/signalBoard');
+const quoteRoutes = require('./routes/quote');
 const analysisService = require('./services/analysisService');
 
 const path = require('path');
@@ -23,6 +24,7 @@ app.use('/api/v1/signals', signalRoutes);
 app.use('/api/v1/market-data', marketDataRoutes);
 app.use('/api/v1/insight', insightRoutes);
 app.use('/api/v1/fno', fnoRoutes);
+app.use('/api/v1/quote', quoteRoutes);
 app.use('/api/v1/signal-board', signalBoardRoutes);
 
 app.get('/health', (_req, res) =>

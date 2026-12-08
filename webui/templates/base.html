@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Tiyaa{% endblock %} · Tiyaa</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">Tiyaa</a>
+    <nav>
+      <a href="/" class="{{ 'on' if page == 'india' }}">India Live</a>
+      <a href="/fno" class="{{ 'on' if page == 'fno' }}">F&amp;O</a>
+      <a href="/analyze" class="{{ 'on' if page == 'analyze' }}">Analyze</a>
+      <a href="/lab" class="{{ 'on' if page == 'lab' }}">Strategy Lab</a>
+    </nav>
+    <div class="status">
+      <span id="mkt" class="pill">—</span>
+      <span id="feed" class="pill">checking data…</span>
+      <span id="clock" class="mono muted"></span>
+    </div>
+  </header>
+  <main>
+    {% block body %}{% endblock %}
+  </main>
+  <footer class="muted">
+    Read-only analysis. Tiyaa places no orders. Signals show their measured results after costs; nothing here is
+    financial advice.
+  </footer>
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

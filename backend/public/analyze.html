@@ -42,6 +42,8 @@
   .sym { font-size: 26px; font-weight: 700; }
   .sub { color: var(--muted); font-size: 12px; }
   .price { font: 600 26px var(--mono); }
+  .lq { font-size: 12px; margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  .lq .lqp { font: 600 15px var(--mono); }
   .chg { font: 500 14px var(--mono); }
   .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); } .muted { color: var(--muted); }
   .yr { min-width: 220px; }
@@ -209,7 +211,8 @@ async function run(quiet = false) {
     if (!d.success) throw new Error(`${d.error}${d.details ? ' — ' + d.details : ''}${d.hint ? '. ' + d.hint : ''}`);
     current = d; writeUrl(s, tf); render(d);
     loadSignals(s);
-    if (['upstox', 'yahoo'].includes(d.source) && /^\^|\.(NS|BO)$/.test(d.resolved || '')) loadFno(s);
+    loadQuote(s);
+    if (['groww', 'upstox', 'yahoo'].includes(d.source) && /^\^|\.(NS|BO)$/.test(d.resolved || '')) loadFno(s);
     else if ($('fnobox')) $('fnobox').innerHTML = '';
     document.title = `${d.canonical || s} · Tiyaa Analyze`;
   } catch (e) {
@@ -235,7 +238,7 @@ function render(d) {
     <div class="summary">
       <div><div class="sym">${esc(d.canonical || d.symbol)}</div>
         <div class="sub">${esc(d.resolved)} · ${esc(SOURCE_NAME[d.source] || d.source)} · last completed ${esc(TF_NAME[live.timeframe] || live.timeframe)} bar ${live.last_time ? esc(new Date(live.last_time).toLocaleString()) : ''}</div></div>
-      <div><div class="price">${fp(live.close)}</div>
+      <div><div class="price">${fp(live.close)}</div><div id="livequote"></div>
         <div class="chg ${cls(live.change_pct)}">${fpct(live.change_pct)} <span class="muted">vs prev ${esc(TF_NAME[live.timeframe])} bar</span></div></div>
       ${yr ? `<div class="yr"><div class="sub">52-week range · ${fpct(yr.from_high_pct)} from high</div>
         <div class="yrbar"><i style="left:${Math.max(0, Math.min(100, (yr.position ?? 0) * 100))}%"></i></div>
@@ -405,6 +408,39 @@ const f2 = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-IN', {
 const fsg = (v, d = 2) => v == null ? '—' : `${v > 0 ? '+' : ''}${f2(v, d)}`;
 const fint = (v) => v == null ? '—' : `${v > 0 ? '+' : ''}${fvol(v)}`;
 
+let fnoTimer = null;
+function scheduleFno(s) {
+  clearTimeout(fnoTimer);
+  fnoTimer = setTimeout(() => {
+    if (current?.symbol !== s) return;          // user moved to another symbol
+    if (document.hidden) return scheduleFno(s); // wait until the tab is visible
+    loadFno(s);
+  }, 30_000);
+}
+
+// ---------- live quote (Groww; only when the user's keys are configured) ----------
+let quoteTimer = null;
+async function loadQuote(s) {
+  clearTimeout(quoteTimer);
+  const box = $('livequote');
+  if (!box || current?.symbol !== s) return;
+  try {
+    const r = await fetch(`/api/v1/quote/${encodeURIComponent(s)}`);
+    if (!r.ok) { box.innerHTML = ''; return; }   // not configured / not Indian: no strip, no error
+    const q = await r.json();
+    if (!q.available || q.ltp == null) { box.innerHTML = ''; return; }
+    const t = q.last_trade_time ? new Date(q.last_trade_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    box.innerHTML = `<div class="lq"><b class="up">LIVE</b> <span class="lqp">${fp(q.ltp)}</span>
+      <span class="${cls(q.change)}">${q.change != null ? (q.change > 0 ? '+' : '') + fp(q.change) : ''} ${fpct(q.change_pct)}</span>
+      <span class="muted">${q.bid != null && q.ask != null && q.ask > 0 ? `bid ${fp(q.bid)} · ask ${fp(q.ask)} · ` : ''}day ${fp(q.low)}–${fp(q.high)} · Groww ${esc(t)}</span></div>`;
+  } catch { box.innerHTML = ''; return; }
+  quoteTimer = setTimeout(function tick() {
+    if (current?.symbol !== s) return;
+    if (document.hidden) { quoteTimer = setTimeout(tick, 5_000); return; }
+    loadQuote(s);
+  }, 5_000);
+}
+
 async function loadFno(s) {
   const box = $('fnobox');
   if (!box) return;
@@ -418,6 +454,8 @@ async function loadFno(s) {
     if (!d.available) { box.innerHTML = ''; fno = null; return; }
     fno = d;
     renderFno(d);
+    // A live (Groww) chain refreshes itself every 30 s while the tab is visible.
+    if (d.live) scheduleFno(s); else clearTimeout(fnoTimer);
   } catch (e) {
     box.innerHTML = `<div class="card"><h3>Futures &amp; options</h3><div class="muted">F&amp;O data unavailable: ${esc(e.message)}</div></div>`;
   }
@@ -485,8 +523,11 @@ function renderFno(d) {
     <div class="fnohead"><h3>Futures &amp; options · ${esc(d.underlying)}</h3>
       <select id="fnoexp" title="Option expiry">${expOpts}</select>
       <select id="fnostr" title="Strikes around ATM">${strikeOpts}</select>
-      <span class="sub">${esc(d.days_to_expiry)}d to expiry · lot ${esc(d.lot)} · session ${esc(d.session || '—')} · OI as of ${esc(new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}, refreshes every 2½ min · Upstox</span></div>
-    ${d.incomplete ? `<div class="warnbox">Data for ${d.incomplete.failed} of ${d.incomplete.of} contracts could not be fetched (Upstox rate limit or network), so the figures below are incomplete. It retries on the next refresh.</div>` : ''}
+      <span class="sub">${esc(d.days_to_expiry)}d to expiry · lot ${esc(d.lot)} · session ${esc(d.session || '—')} · ${d.live
+        ? `<b class="up">LIVE</b> · Groww · as of ${esc(new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}, refreshes every 30 s · OI change vs previous session close`
+        : `OI as of ${esc(new Date(d.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}, refreshes every 2½ min · Upstox`}</span></div>
+    ${d.groww_error ? `<div class="warnbox">Groww live data unavailable (${esc(d.groww_error)}), so this panel shows Upstox daily data instead.</div>` : ''}
+    ${d.incomplete ? `<div class="warnbox">Data for ${d.incomplete.failed} of ${d.incomplete.of} contracts could not be fetched (rate limit or network), so the figures below are incomplete and no lean or max pain is shown. It retries on the next refresh.</div>` : ''}
     ${briefHtml(d)}
     <div class="tiles">${tiles}</div>
     <div class="fnocols">
@@ -705,7 +746,7 @@ function tvPlan(input, resolved, tf, source) {
 let tvNode = null;
 // Where the Tiyaa-side candles came from (marketData.js picks; a fallback shows
 // as yahoo).
-const SOURCE_NAME = { upstox: 'Upstox (NSE/BSE/MCX exchange data)', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
+const SOURCE_NAME = { groww: 'Groww (live NSE/BSE)', upstox: 'Upstox (NSE/BSE/MCX exchange data)', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
 function mountTradingView(plan, source) {
   const slot = $('tvslot');
   if (!slot) return;
@@ -714,8 +755,8 @@ function mountTradingView(plan, source) {
         <div>${esc(plan.note)}</div>
         <div class="tvbtns"><a class="tvbtn" href="${esc(plan.full)}" target="_blank" rel="noopener">Open ${esc(plan.sym)} live on TradingView ↗</a>
         <button type="button" class="tvbtn ghost" id="toTiyaa">Show Tiyaa chart here</button></div>
-        <div class="note">The TradingView link opens your own TradingView account.${source === 'upstox'
-          ? ' The Tiyaa chart here uses exchange candles from Upstox.' : ''}</div></div>`;
+        <div class="note">The TradingView link opens your own TradingView account.${source === 'upstox' || source === 'groww'
+          ? ` The Tiyaa chart here uses exchange candles from ${source === 'groww' ? 'Groww' : 'Upstox'}.` : ''}</div></div>`;
     $('toTiyaa').onclick = () => { chartTab = 'tiyaa'; localStorage.setItem('tiyaa.chartTab', chartTab); showTab(current); };
     return;
   }

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}F&amp;O{% endblock %}
+{% block body %}
+<div class="row">
+  <h1 style="margin:0">Futures &amp; options</h1><span class="spacer"></span>
+  <div class="chips" id="unds"></div>
+</div>
+<form id="f" class="row" style="margin:14px 0">
+  <input id="sym" placeholder="Underlying: NIFTY, BANKNIFTY, NSE:RELIANCE…" style="width:300px" autocomplete="off">
+  <select id="exp" title="Expiry"><option value="">nearest expiry</option></select>
+  <select id="str" title="Strikes around ATM">
+    <option value="6">±6 strikes</option><option value="10" selected>±10 strikes</option>
+    <option value="15">±15 strikes</option><option value="20">±20 strikes</option>
+  </select>
+  <button>Load</button>
+  <span class="spacer"></span><span id="feedline" class="muted" style="font-size:12px"></span>
+</form>
+<div id="out"><div class="empty">Pick an underlying.</div></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='fno-render.js') }}"></script>
+<script src="{{ url_for('static', filename='fno.js') }}"></script>
+{% endblock %}
