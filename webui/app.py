@@ -8,7 +8,7 @@ talks to one origin and there is a single data layer.
 
 It places no orders and stores nothing. Run:
 
-    cd ~/adirah-replica/webui && venv/bin/python app.py      # http://localhost:5055
+    cd ~/"Tiyaa MCP"/webui && venv/bin/python app.py      # http://localhost:5055
 """
 import os
 from urllib.parse import quote
@@ -21,9 +21,9 @@ PORT = int(os.environ.get("TIYAA_UI_PORT", "5055"))
 
 # Backend endpoints the UI may read. Everything here is a GET with no side
 # effects; anything else (analysis POSTs that store signals, etc.) is refused.
-ALLOWED = {"insight", "signal-board", "fno", "quote", "market-data", "signals"}
+ALLOWED = {"insight", "fno", "quote", "market-data"}
 
-START_HINT = "cd ~/adirah-replica/backend && TIYAA_EXITS=legacy npm start"
+START_HINT = 'cd ~/"Tiyaa MCP"/backend && npm start'
 
 app = Flask(__name__)
 
@@ -193,7 +193,8 @@ _sent_locks_guard = threading.Lock()
 @app.get("/sentiment/api/<path:symbol>/stats")
 def sentiment_stats(symbol):
     try:
-        return jsonify(tracker.stats(symbol))
+        sym = symbol.strip().upper()
+        return jsonify(tracker.stats(sym, _key(sym)))
     except Exception as e:
         return jsonify(error=str(e)[:300]), 502
 
@@ -217,6 +218,14 @@ def _snapshot(sym):
             d["call"] = {"call": "hold", "why": f"No call: {e}", "plan": None}
         _sent_cache[sym] = (_time.time(), d)
     return d
+
+
+def _key(sym):
+    """The instrument's one name (see service.build), from the cached snapshot if possible."""
+    try:
+        return _snapshot(sym).get("key") or sym
+    except Exception:
+        return sym
 
 
 def _snapshot_response(symbol, fn):
@@ -255,10 +264,17 @@ def sentiment_confirm_api(symbol):
     return _snapshot_response(symbol, lambda d: sentiment_confirm.confirm(d, sentiment_plan.make(d, side)))
 
 
+@app.get("/sentiment/api/<path:symbol>/replay")
+def sentiment_replay_api(symbol):
+    """The lean, each price reading and the sentiment call, replayed on the last 60 days."""
+    return _snapshot_response(symbol, sentiment_confirm.lean_replay)
+
+
 @app.get("/sentiment/api/<path:symbol>/plans")
 def sentiment_plan_stats(symbol):
     try:
-        return jsonify(sentiment_plan.stats(symbol))
+        sym = symbol.strip().upper()
+        return jsonify(sentiment_plan.stats(sym, _key(sym)))
     except Exception as e:
         return jsonify(error=str(e)[:300]), 502
 

@@ -7,7 +7,7 @@ A strategy returns, for every bar, what it would do at that bar's CLOSE:
     exit    optional: True on a bar whose close says "get out" (exit next open)
     trail   optional: trailing-stop distance in price, applied after each close
 
-Rules (same as ml/measure.py, which produced Tiyaa's measured numbers):
+Rules (the same as the harness that measured Tiyaa's old engines):
     - entry at the NEXT bar's open; one position at a time
     - stop and target are checked on every bar's high/low; a bar that touches
       both counts as the stop (the loss)

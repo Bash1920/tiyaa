@@ -20,9 +20,22 @@ import sys
 import numpy as np
 import pandas as pd
 
-from analyze_chart import build_dataframe
 from indicators import add_all, sma, ema
 from patterns import detect_candlestick_patterns, find_support_resistance
+
+
+def build_dataframe(raw: list) -> pd.DataFrame:
+    df = pd.DataFrame(raw)
+    for col in ("open", "high", "low", "close"):
+        if col not in df.columns:
+            raise ValueError(f"missing column: {col}")
+    if "volume" not in df.columns:
+        df["volume"] = 0
+    if "time" in df.columns:
+        df["time"] = pd.to_datetime(df["time"], unit="ms", utc=True)
+        df = df.set_index("time")
+    df = df[["open", "high", "low", "close", "volume"]].astype(float)
+    return df.dropna(subset=["close"]).ffill()
 
 CHART_BARS = 150
 

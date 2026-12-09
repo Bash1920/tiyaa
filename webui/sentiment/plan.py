@@ -19,7 +19,8 @@ bearish) and the Buy plan is a Take, Sell for the mirror case. Each is scored
 on the 5-minute candles that follow: stop first (-1R; a candle touching both
 counts as the stop), target 1 first (+R:R), or neither by the session close
 (marked to the close), all net of costs. The sentiment call stays hidden in
-the panel until it has 30 scored trades and a positive average.
+the panel until it has 30 scored trades and an average profit 2+ standard
+errors above zero (confirm.lean_replay also tests it on 60 replayed days).
 Log: sentiment/plans.jsonl (git-ignored).
 """
 import json
@@ -185,14 +186,14 @@ def _records():
 
 def log(snap: dict, p: dict, kind: str) -> bool:
     """Append a plan ('user' or 'sentiment'), at most one per symbol/side/kind per 15 minutes."""
-    sym = snap["symbol"]
+    sym, key = snap["symbol"], snap.get("key") or snap["symbol"]
     with _lock:
         last = next((r for r in reversed(_records())
-                     if r["symbol"] == sym and r["side"] == p["side"] and r["kind"] == kind), None)
+                     if r.get("key", r["symbol"]) == key and r["side"] == p["side"] and r["kind"] == kind), None)
         if last and snap["at"] - last["at"] < EVERY_MS:
             return False
         tz = service.IST if (snap.get("indian") or snap.get("mcx")) else timezone.utc
-        rec = {"at": snap["at"], "symbol": sym, "kind": kind, "side": p["side"], "entry": p["entry"],
+        rec = {"at": snap["at"], "symbol": sym, "key": key, "kind": kind, "side": p["side"], "entry": p["entry"],
                "stop": p["stop"], "t1": p["t1"], "rr": p["rr"], "fee_r": p["fee_r"], "verdict": p["verdict"],
                "lean": snap.get("lean"), "indian": snap.get("indian"), "mcx": snap.get("mcx"),
                "date": datetime.fromtimestamp(snap["at"] / 1000, tz).date().isoformat()}
@@ -258,20 +259,25 @@ def _summ(rows):
     if not n:
         return {"n": 0}
     rs = [r for _, r in rows]
+    avg = sum(rs) / n
+    sd = (sum((r - avg) ** 2 for r in rs) / max(n - 1, 1)) ** 0.5
     return {"n": n, "target": sum(o == "target" for o, _ in rows), "stop": sum(o == "stop" for o, _ in rows),
-            "close": sum(o == "close" for o, _ in rows), "avg_r": round(sum(rs) / n, 3), "total_r": round(sum(rs), 2)}
+            "close": sum(o == "close" for o, _ in rows), "avg_r": round(avg, 3), "total_r": round(sum(rs), 2),
+            "z": round(avg / (sd / n ** 0.5), 1) if n > 1 and sd > 0 else None}
 
 
-def stats(symbol: str | None = None) -> dict:
-    """Scored plans for one symbol (and the sentiment call across all symbols)."""
+def stats(symbol: str | None = None, key: str | None = None) -> dict:
+    """Scored plans for one instrument (all its names), and the sentiment call across all."""
     recs = _records()
+    key = (key or symbol or "").upper()
+    k = lambda r: r.get("key", r["symbol"])  # noqa: E731
     by_sym: dict = {}
     for r in recs:
         by_sym.setdefault(r["symbol"], []).append(r)
     scored = {}
     pending = 0
     for sym, rows in by_sym.items():
-        if symbol and sym != symbol.upper() and not any(r["kind"] == "sentiment" for r in rows):
+        if symbol and not any(k(r) == key for r in rows) and not any(r["kind"] == "sentiment" for r in rows):
             continue
         try:
             bars = _candles(sym)
@@ -280,17 +286,17 @@ def stats(symbol: str | None = None) -> dict:
         for r in rows:
             s = score(r, bars)
             if s is None:
-                pending += r["symbol"] == (symbol or "").upper()
+                pending += k(r) == key
             else:
                 scored[id(r)] = s
-    mine = [r for r in recs if not symbol or r["symbol"] == symbol.upper()]
+    mine = [r for r in recs if not symbol or k(r) == key]
     user = [(r, scored[id(r)]) for r in mine if r["kind"] == "user" and id(r) in scored]
     out = {"symbol": symbol, "user": _summ([s for _, s in user]),
            "by_verdict": {v: _summ([s for r, s in user if r["verdict"] == v]) for v in ("take", "marginal", "skip")},
            "pending": pending}
     sent_all = [scored[id(r)] for r in recs if r["kind"] == "sentiment" and id(r) in scored]
     sa = _summ(sent_all)
-    sa["shown"] = sa["n"] >= SHOW_AFTER and sa.get("avg_r", 0) > 0
+    sa["shown"] = sa["n"] >= SHOW_AFTER and (sa.get("z") or 0) >= 2
     sa["needed"] = SHOW_AFTER
     out["sentiment_call"] = sa
     return out

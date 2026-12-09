@@ -24,7 +24,7 @@ async function get(path) {
     res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (e) {
     throw new Error(`Tiyaa backend not reachable at ${BASE} (${e.message}). `
-      + 'Start it with: cd ~/adirah-replica/backend && TIYAA_EXITS=legacy npm start');
+      + 'Start it with: cd ~/"Tiyaa MCP"/backend && npm start');
   }
   const body = await res.json().catch(() => null);
   if (res.status === 404) {
@@ -74,18 +74,6 @@ server.registerTool('tiyaa_analyze', {
 });
 
 // 2. Engine signals per timeframe ----------------------------------------
-server.registerTool('tiyaa_signals', {
-  title: 'Engine BUY/SELL per timeframe with stop and target',
-  description: 'Tiyaa\'s SMC engine (smart money concepts with candle confirmation) on 5m, 15m, 1H, 4H and 1D: BUY / SELL / no setup, entry, stop-loss, target, '
-    + 'reward:risk, how long the setup stays valid, the checklist verdict, and what the engine has MEASURED on '
-    + 'that timeframe after 0.10% costs (negative everywhere so far; 5m never measured). Read-only: nothing is '
-    + 'stored. ' + SYMBOL_HELP,
-  inputSchema: { symbol: z.string().describe(SYMBOL_HELP) },
-  annotations: READ_ONLY,
-}, async ({ symbol }) => {
-  try { return text(await get(`/api/v1/signal-board/${enc(symbol)}`)); } catch (e) { return fail(e); }
-});
-
 // 3. Futures & options snapshot ------------------------------------------
 function compactChain(d) {
   const r1 = (v) => (v == null ? null : Math.round(v * 100) / 100);

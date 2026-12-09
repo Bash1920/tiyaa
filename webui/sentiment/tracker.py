@@ -73,14 +73,14 @@ def record(snap: dict, force: bool = False) -> bool:
     """Append a compact snapshot, at most one per instrument per 15 minutes, market hours only."""
     if not market_open(snap):
         return False
-    sym = snap["symbol"]
+    sym, key = snap["symbol"], snap.get("key") or snap["symbol"]
     with _lock:
-        last = next((r for r in reversed(_records()) if r["symbol"] == sym), None)
+        last = next((r for r in reversed(_records()) if r.get("key", r["symbol"]) == key), None)
         if last and not force and snap["at"] - last["at"] < EVERY_MS:
             return False
         exp = (snap.get("range") or {}).get("expected") or {}
         tz = IST if (snap.get("indian") or snap.get("mcx")) else timezone.utc
-        line = {"at": snap["at"], "symbol": sym, "spot": snap["spot"], "lean": snap["lean"],
+        line = {"at": snap["at"], "symbol": sym, "key": key, "spot": snap["spot"], "lean": snap["lean"],
                 "counts": snap["counts"], "dirs": {r["key"]: r["direction"] for r in snap["readings"]},
                 "exp_low": exp.get("low"), "exp_high": exp.get("high"), "exp_source": exp.get("source"),
                 "date": datetime.fromtimestamp(snap["at"] / 1000, tz).date().isoformat(),
@@ -123,9 +123,11 @@ def _hit(direction, move):
     return (direction == service.BULL and move > 0) or (direction == service.BEAR and move < 0)
 
 
-def stats(symbol: str) -> dict:
+def stats(symbol: str, key: str | None = None) -> dict:
+    """Scored snapshots for the instrument `key` (all its names); candles read via `symbol`."""
     symbol = symbol.upper()
-    recs = [r for r in _records() if r["symbol"] == symbol]
+    key = (key or symbol).upper()
+    recs = [r for r in _records() if r.get("key", r["symbol"]) == key]
     out = {"symbol": symbol, "snapshots": len(recs), "since": recs[0]["at"] if recs else None,
            "lean": {"n": 0, "hits": 0}, "readings": {}, "range": {"n": 0, "inside": 0}, "pending": 0}
     if not recs:

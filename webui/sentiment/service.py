@@ -252,7 +252,10 @@ def build(symbol: str) -> dict:
         play = {"low": lo, "high": hi, "low_source": lo_src, "high_source": hi_src, "position": pos, "where": where}
 
     return {
-        "symbol": symbol, "canonical": ins.get("canonical"), "resolved": resolved, "spot": spot,
+        # key: one name per instrument (GOLDM, MCX:GOLDM and GOLDM1! are all GOLDM.MCX),
+        # so every log and record about it is kept together.
+        "symbol": symbol, "key": (ins.get("canonical") or symbol).upper(), "canonical": ins.get("canonical"),
+        "resolved": resolved, "spot": spot,
         "indian": indian, "mcx": mcx, "fno": has_fno, "session": nse_session_state() if indian else "MCX" if mcx else "24h",
         "expiry": fno.get("expiry") if has_fno else None, "live": bool(fno.get("live")) if has_fno else None,
         "readings": readings, "lean": lean, "counts": {"bullish": nb, "bearish": ns, "neutral": nn},

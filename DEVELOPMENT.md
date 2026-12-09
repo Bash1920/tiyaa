@@ -6,6 +6,33 @@ already been done and disproved.
 
 ---
 
+## 0. 9 Dec 2026: engines removed, measurement replayed
+
+**Sections 1-11 below describe the earlier engine-based system and are kept as a record.**
+What Tiyaa is now is in README.md: levels, a trade planner for the trader's own direction,
+a confirmation of each plan from replayed history, and a measured lean. No direction it computes
+has an edge yet.
+
+Removed, because every measurement said they lose after costs or nothing used them:
+- the signal engines `ml/rules_signal.py`, `ml/smc_signal.py`, `ml/llm_signal.py`, `ml/market_state.py`,
+  their runner `ml/analyze_chart.py` and harness `ml/measure.py` (Strategy Lab: engine_rules and CRT
+  lost in all 24 runs; engine_smc made 4 trades in 9 runs), and their Lab wrappers;
+- backend routes `analysis`, `signals`, `signal-board`, the WebSocket push, the checklist, the old
+  pages on :3000 (`backend/public`), the signal tables' code in `db.js`, the `ws` and Anthropic SDK
+  packages, the MCP tool `tiyaa_signals`, `SIGNAL-CHECKLIST.md`, `TRADING-CHECKLIST.md`.
+  Git history has all of it.
+
+Replayed on the last 60 days (`webui/sentiment/confirm.py`, 300-680 moments per instrument):
+- **The lean** matched the next hour's move 47-57% of the time: NIFTY 57% (z 2.0), BANKNIFTY 52%,
+  BTC 51%, EURUSD 47%, XAUUSD 48%. A coin flip, except
+- **NIFTY's opening-range reading: 63.5% of 192 (z 3.8)**, the one reading worth testing as a signal.
+- **The sentiment call** (lean + Take plan) lost or broke even everywhere (NIFTY -0.14R over 13,
+  XAUUSD -0.65R over 64); EURUSD +0.04R over 62 is not distinguishable from zero.
+- **Planner plans** averaged below zero after costs in most R:R bands; far targets (R:R 2.5+) were
+  rarely reached. Plans the lean agreed with did not do better than plans it opposed.
+
+---
+
 ## 1. What it is
 
 A rule-based trading signal engine with a web UI and a Chrome extension.

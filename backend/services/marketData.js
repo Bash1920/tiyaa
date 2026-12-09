@@ -241,7 +241,7 @@ async function fetchFromDelta(product, timeframe, limit) {
 }
 
 // Yahoo has no 4h bar. Build it from hourly bars in UTC 4-hour buckets (the
-// same way ml/measure.py does), dropping the bucket that is still forming.
+// same way the Strategy Lab does), dropping the bucket that is still forming.
 async function fourHourFromYahoo(symbol, limit) {
   const hourly = await fetchFromYahoo(symbol, '1h', limit * 4);
   const H4 = 4 * 3600_000;

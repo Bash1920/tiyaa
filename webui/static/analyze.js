@@ -1,5 +1,4 @@
-// Analyze: one instrument across timeframes, plus the engine's signals with
-// their measured results. No combined score: each read stands on its own.
+// Analyze: one instrument across timeframes, with strategy tests. No combined score: each read stands on its own.
 const CHIPS = ['NIFTY', 'BANKNIFTY', 'SENSEX', 'NSE:RELIANCE', 'CRUDEOIL', 'BTCUSD.P', 'BTCUSD', 'ETHUSD', 'XAUUSD', 'EURUSD', 'GBPUSD', 'AAPL'];
 const SOURCE = { groww: 'Groww (live)', upstox: 'Upstox', delta: 'Delta Exchange', binance: 'Binance', yahoo: 'Yahoo' };
 const TFN = { '5m': '5 min', '15m': '15 min', '1h': '1 hour', '4h': '4 hour', '1d': '1 day', '1w': '1 week' };
@@ -28,11 +27,9 @@ async function run() {
         <div id="chart" class="chartbox" style="margin-top:8px"></div></div>
       <div class="card" id="levels"><h3>Levels</h3></div>
     </div>
-    <div class="card section" id="sigs"><h3>Engine signals by timeframe</h3><div class="empty"><span class="spin"></span>Running the engine on 5m · 15m · 1h · 4h · 1d…</div></div>
     <div class="card section" id="strats"><h3>Strategy tests</h3></div>
     <div class="card section" id="frames"><h3>Timeframe read</h3></div>`;
-  const [ins, sb] = [api(`insight/${encodeURIComponent(s)}?tf=${tf}`), api(`signal-board/${encodeURIComponent(s)}`)];
-  const r = await ins;
+  const r = await api(`insight/${encodeURIComponent(s)}?tf=${tf}`);
   if (my !== token) return;
   if (!r.ok || !r.data?.success) {
     $('out').innerHTML = `<div class="errbox">${esc(r.data?.error || errText(r))}${r.data?.details ? ' · ' + esc(r.data.details) : ''}${r.data?.hint ? ' · ' + esc(r.data.hint) : ''}</div>`;
@@ -41,9 +38,6 @@ async function run() {
   renderInsight(r.data, s);
   loadSentimentStrip($('sentstrip'), s);
   initStrategies(s, tf);
-  const b = await sb;
-  if (my !== token) return;
-  renderSignals(b);
 }
 
 function renderInsight(d, s) {
@@ -141,30 +135,6 @@ function renderFrames(d) {
     <thead><tr><th>Timeframe</th><th>Close</th><th>Change</th><th>Trend</th><th>vs SMA200</th><th>RSI</th><th>MACD</th><th>ATR</th><th>BB %b</th><th>Volume</th><th style="text-align:left">Patterns</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <p class="note">Each read is descriptive. Tiyaa does not add them into one score: tallying them was measured and did not predict outcomes.</p>`;
-}
-
-function renderSignals(r) {
-  const el = $('sigs');
-  if (!r.ok || !r.data?.frames) { el.innerHTML = `<h3>Engine signals by timeframe</h3><div class="errbox">${esc(errText(r))}</div>`; return; }
-  const d = r.data;
-  const R = (v) => v == null ? '<span class="muted">—</span>' : `<span class="${cls(v)}">${v > 0 ? '+' : ''}${v.toFixed(3)}R</span>`;
-  const rows = d.frames.map((f) => {
-    if (f.error) return `<tr><td>${esc(TFN[f.timeframe] || f.timeframe)}</td><td class="txt muted" colspan="8">${esc(f.error)}</td></tr>`;
-    const m = f.measured || {};
-    const valid = f.valid_until ? `${new Date(f.valid_until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${f.bars_left != null ? ` · ${f.bars_left} bars` : ''}` : '—';
-    return `<tr><td>${esc(TFN[f.timeframe] || f.timeframe)}</td>
-      <td><span class="sig ${esc(f.signal)}">${esc(f.signal)}</span></td>
-      <td>${f.signal === 'HOLD' ? '—' : fnum(f.entry)}</td><td class="down">${fnum(f.stop)}</td><td class="up">${fnum(f.target)}</td>
-      <td class="${f.rr_below_1 ? 'warn' : ''}">${f.rr != null ? f.rr.toFixed(2) : '—'}</td><td>${valid}</td>
-      <td>${R(m.timeframe_net_r)} <span class="muted">/ OOS</span> ${R(m.timeframe_oos_r)}</td>
-      <td class="txt" style="font-size:12px;max-width:420px">${esc(f.reason || '')}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</td></tr>`;
-  }).join('');
-  el.innerHTML = `<div class="row"><h3 style="margin:0">Engine signals by timeframe · ${esc(String(d.engine || '').toUpperCase())}</h3><span class="spacer"></span>
-      <span class="muted" style="font-size:12px">updated ${esc(timeHM(Date.parse(d.timestamp)))}</span></div>
-    <div class="warnbox">Read the "Measured" column first. It is this engine's average result per trade after 0.10% round-trip costs, on all history and on data held out of sample (OOS). A negative number means the engine has lost money on that timeframe, whatever today's signal says.</div>
-    <div class="scroll"><table>
-    <thead><tr><th>Timeframe</th><th style="text-align:left">Signal</th><th>Entry</th><th>Stop</th><th>Target</th><th>R:R</th><th>Valid until</th><th>Measured (net R)</th><th style="text-align:left">Why</th></tr></thead>
-    <tbody>${rows}</tbody></table></div>`;
 }
 
 $('sym').value = qs('s') || 'NIFTY';

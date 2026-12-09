@@ -15,7 +15,7 @@ const fbig = (v) => { if (v == null || !isFinite(+v)) return '—'; const a = Ma
 const hm = (t) => t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 const spin = (t) => `<div class="empty"><span class="spin"></span>${esc(t)}</div>`;
 const START = `<p>Start both, each in its own terminal:</p>
-  <p><code>cd ~/"Tiyaa MCP"/backend && TIYAA_EXITS=legacy npm start</code></p>
+  <p><code>cd ~/"Tiyaa MCP"/backend && npm start</code></p>
   <p><code>cd ~/"Tiyaa MCP"/webui && venv/bin/python app.py</code></p>`;
 
 const S = { symbol: '', tf: '15m', tab: 'sentiment', pinned: false, detected: null, off: [], bars: 3000 };
@@ -220,9 +220,11 @@ async function sentimentView(my, first) {
       <div class="row"><h3 style="margin:0">Lean</h3><span class="spacer"></span><span class="${lc}" style="font-weight:800">${esc(lw)}</span></div>
       <div class="sub">${d.counts.bullish} bullish · ${d.counts.bearish} bearish · ${d.counts.neutral} neutral readings</div>
       <div class="box warn">A <b>count</b> of the readings below, not a forecast. Let your chart decide direction. ${measured}</div>
+      <div id="leanrep">${spin('Replaying the lean on the last 60 days…')}</div>
       <div style="margin-top:8px">${reads}</div>
       <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>`;
   if (S.side && S.sideFor === S.symbol) planFetch(my);
+  repFetch(my, d, pst);
 }
 
 // ---------------------------------------------------------------- Trade planner
@@ -238,7 +240,7 @@ function plannerHtml(d, pst) {
       <div id="planout">${S.side && S.sideFor === S.symbol ? spin('Working out the plan…')
         : '<p class="sub" style="margin:4px 0 0">Pick the direction you read on your chart. The panel sets entry, stop loss and targets from the levels above, and says whether there is room for the trade.</p>'}</div>
       ${recordHtml(pst)}
-      ${callHtml(d, pst)}
+      <div id="callout">${callHtml(d, pst, null)}</div>
     </div>`;
 }
 function planHtml(p) {
@@ -300,17 +302,43 @@ function recordHtml(pst) {
   return `<p class="note"><b>Your plans on ${esc(S.symbol)}:</b> ${u.n} scored · target first ${u.target} · stop first ${u.stop} · closed at session end ${u.close}
     · average ${fR(u.avg_r)} after costs. ${[vl('take', 'Take'), vl('marginal', 'Marginal'), vl('skip', 'Skip')].filter(Boolean).join(' · ')}${u.n < 30 ? '. Under 30 plans is still noise.' : '.'}</p>`;
 }
-function callHtml(d, pst) {
-  const sc = pst?.sentiment_call || { n: 0, needed: 30 };
+// The sentiment call is shown only when its record (replayed days, or your live log)
+// has 30+ trades and an average profit 2+ standard errors above zero.
+function callHtml(d, pst, rep) {
+  const live = pst?.sentiment_call || { n: 0, needed: 30 };
+  const rc = rep?.call;
+  const shown = rep?.shown || live.shown;
+  const rec = rep?.shown ? `${rc.n} replayed trades, ${fR(rc.avg_r)} average after costs` : `${live.n} live trades, ${fR(live.avg_r)} average`;
   const c = d.call;
-  if (sc.shown && c && c.call !== 'hold' && c.plan) {
+  if (shown && c && c.call !== 'hold' && c.plan) {
     const p = c.plan;
     return `<div class="box good"><b>Sentiment call: ${c.call.toUpperCase()}</b> · entry ${fnum(p.entry)} · stop ${fnum(p.stop)} · target ${fnum(p.t1)}<br>
-      <span class="muted">${esc(c.why)} Record: ${sc.n} trades, ${fR(sc.avg_r)} average after costs.</span></div>`;
+      <span class="muted">${esc(c.why)} Record: ${rec}.</span></div>`;
   }
-  if (sc.shown) return `<p class="note">Sentiment call: hold. ${esc(c?.why || '')} Record: ${sc.n} trades, ${fR(sc.avg_r)} average.</p>`;
-  return `<p class="note">The sentiment's own Buy/Sell call is being tested in the background: ${sc.n || 0} of ${sc.needed} trades scored${sc.n ? `, ${fR(sc.avg_r)} average after costs` : ''}.
-    It appears here as a call only once it has ${sc.needed} trades and a positive average.</p>`;
+  if (shown) return `<p class="note">Sentiment call: hold. ${esc(c?.why || '')} Record: ${rec}.</p>`;
+  const r = rc?.n ? `Replayed on the last 60 days it made ${rc.n} trades, ${fR(rc.avg_r)} average after costs, which is not enough to rely on. ` : rep ? 'It made no trades in the replayed days. ' : '';
+  return `<p class="note">The sentiment's own Buy/Sell call (lean of 2+ and a Take plan) is hidden. ${r}It is shown only once it has 30+ trades
+    with an average profit clearly above zero (2+ standard errors).${live.n ? ` Live so far: ${live.n} trades, ${fR(live.avg_r)}.` : ''}</p>`;
+}
+const RNAME = { opening_range: 'Opening range', vwap: 'Price vs VWAP', trend_15m: 'Trend, 15 min', trend_1h: 'Trend, 1 hour', trend_1d: 'Trend, daily' };
+function leanRepHtml(rep) {
+  const L = rep.lean;
+  if (!L?.n) return '<p class="note">Not enough history to replay the lean.</p>';
+  const tag = (x) => x.z >= 2 ? 'up' : x.z <= -2 ? 'down' : 'muted';
+  const rows = Object.entries(rep.readings).filter(([, x]) => x.n).map(([k, x]) =>
+    `<span>${esc(RNAME[k] || k)}</span><span class="v ${tag(x)}">${x.pct}% <span class="muted">of ${x.n}</span></span>`).join('');
+  return `<div class="box ${L.z >= 2 ? 'good' : 'warn'}" style="margin-top:8px"><b>Replayed on the last 60 days</b> (${rep.moments} moments):
+      the lean matched the next hour's move <b>${L.pct}%</b> of ${L.n} times. 50% is a coin flip; only readings marked green beat it by 2+ standard errors.
+      <div class="kv" style="margin-top:6px">${rows}</div>
+      <span class="muted">Price readings only: option-chain readings and India VIX are not replayable yet.</span></div>`;
+}
+async function repFetch(my, d, pst) {
+  try {
+    const rep = await get(`/sentiment/api/${encodeURIComponent(S.symbol)}/replay`);
+    if (stale(my)) return;
+    if ($('leanrep')) $('leanrep').innerHTML = leanRepHtml(rep);
+    if ($('callout')) $('callout').innerHTML = callHtml(d, pst, rep);
+  } catch (e) { if (!stale(my) && $('leanrep')) $('leanrep').innerHTML = `<div class="err">Replay: ${esc(e.message)}</div>`; }
 }
 async function planFetch(my) {
   const out = $('planout');

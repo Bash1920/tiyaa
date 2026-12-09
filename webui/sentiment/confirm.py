@@ -121,24 +121,51 @@ def _atr_for(atr_map, day):
 
 
 # ---------------------------------------------------------------- replay
+def _sma_at(pref, i, n):
+    """Average of closes[i-n+1 .. i] from prefix sums, or None."""
+    return (pref[i + 1] - pref[i + 1 - n]) / n if i + 1 >= n else None
+
+
+def _trend(close, pref, i):
+    """The engine's trend label (insight.trend_label) as a reading direction."""
+    s20, s50 = _sma_at(pref, i, 20), _sma_at(pref, i, 50)
+    if s20 is None or s50 is None:
+        return service.NA
+    return service.BULL if close > s20 > s50 else service.BEAR if close < s20 < s50 else service.NEUTRAL
+
+
+def _prefix(frame):
+    out = [0.0]
+    for b in frame:
+        out.append(out[-1] + b["close"])
+    return out
+
+
 def replay(snap):
-    """Every past Buy and Sell plan at the fixed times, scored. -> list of (side, verdict, rr, fee_r, outcome, r)."""
+    """Every past moment at the fixed times: the Buy and Sell plans, scored, and the lean, scored.
+
+    -> {"plans": [(side, verdict, rr, fee_r, outcome, r, lean)],
+        "leans": [{"lean", "dirs", "move"}]}   move = price change over the next 60 min (or to the close)
+    """
     tz, (oh, om), hours = _market(snap)
     m15 = _frame(snap, "15m", 6000)
     h1 = _frame(snap, "1h", 2000)
     d1 = _frame(snap, "1d", 400)
     if len(m15) < 100 or len(h1) < 150 or len(d1) < 20:
-        return []
+        return {"plans": [], "leans": []}
+    p15, p1h, p1d = _prefix(m15), _prefix(h1), _prefix(d1)
+    d1_days = [datetime.fromtimestamp(b["time"] / 1000, tz).date() for b in d1]
     atr_map = _atr_by_day(d1, tz)
     piv = _pivots(h1)
     h1_times = [b["time"] for b in h1]
     m15_times = [b["time"] for b in m15]
+    m15_ends = [x + BAR_MS for x in m15_times]
     last_ms = m15[-1]["time"] + BAR_MS
     by_day: dict = {}
     for b in m15:
         by_day.setdefault(datetime.fromtimestamp(b["time"] / 1000, tz).date(), []).append(b)
     base = {k: snap.get(k) for k in ("symbol", "resolved", "indian", "mcx")}
-    out = []
+    out, leans = [], []
     for day, bars in sorted(by_day.items()):
         bars = [b for b in bars if datetime.fromtimestamp(b["time"] / 1000, tz).time() >= dtime(oh, om)]
         if not bars:
@@ -164,7 +191,27 @@ def replay(snap):
             if av:
                 pct = 0.75 * av[0]
                 exp = {"low": av[1] * (1 - pct / 100), "high": av[1] * (1 + pct / 100), "anchor": av[1], "pct": pct}
-            s = dict(base, spot=spot, at=t, lean=None,
+            # The lean's price readings, as the panel reads them live.
+            dirs = {"opening_range": service.BULL if spot > orng["high"] else service.BEAR if spot < orng["low"] else service.NEUTRAL,
+                    "vwap": service.NA if vwap is None else service.BULL if spot > vwap * 1.0005 else service.BEAR if spot < vwap * 0.9995 else service.NEUTRAL}
+            i15 = bisect_left(m15_times, t) - 1
+            dirs["trend_15m"] = _trend(spot, p15, i15)
+            dirs["trend_1h"] = _trend(spot, p1h, end)
+            di = bisect_left(d1_days, day) - 1                    # daily closes before today, plus today at spot
+            if di >= 49:
+                pd = p1d[:di + 2] + [p1d[di + 1] + spot]
+                dirs["trend_1d"] = _trend(spot, pd, di + 1)
+            else:
+                dirs["trend_1d"] = service.NA
+            nb = sum(d == service.BULL for d in dirs.values())
+            ns = sum(d == service.BEAR for d in dirs.values())
+            lean = service.BULL if nb - ns >= 2 else service.BEAR if ns - nb >= 2 else "mixed"
+            close = plan._close_ms({"at": t, "indian": base["indian"], "mcx": base["mcx"], "date": day.isoformat()})
+            tgt = min(t + 3600_000, close) if (base["indian"] or base["mcx"]) else t + 3600_000
+            k = bisect_left(m15_ends, tgt)
+            if k < len(m15) and m15[k]["time"] + BAR_MS <= last_ms:
+                leans.append({"lean": lean, "dirs": dirs, "move": m15[k]["close"] - spot, "at": t})
+            s = dict(base, spot=spot, at=t, lean=lean,
                      range={"expected": exp, "opening_range": orng, "vwap": vwap, "walls": None,
                             "supports": sup, "resistances": res})
             for side in ("buy", "sell"):
@@ -177,12 +224,12 @@ def replay(snap):
                     continue                                 # its session has not finished in the data
                 sc = plan.score(rec, m15[bisect_left(m15_times, t):], now=last_ms)
                 if sc:
-                    out.append((side, p["verdict"], p["rr"], p["fee_r"], sc[0], sc[1]))
-    return out
+                    out.append((side, p["verdict"], p["rr"], p["fee_r"], sc[0], sc[1], lean))
+    return {"plans": out, "leans": leans}
 
 
 def _history(snap):
-    sym = snap["symbol"]
+    sym = snap.get("key") or snap["symbol"]
     with _glock:
         lock = _locks.setdefault(sym, threading.Lock())
     with lock:
@@ -210,19 +257,18 @@ def rr_band(rr):
     return RR_BANDS[-1]
 
 
-def _live(symbol, side, lo, hi):
-    """Your logged plans for this instrument, side and R:R band, scored."""
-    rows = [r for r in plan._records() if r["kind"] == "user" and r["symbol"] == symbol
+def _live(key, side, lo, hi):
+    """Your logged plans for this instrument (any of its names), side and R:R band, scored."""
+    rows = [r for r in plan._records() if r["kind"] == "user" and r.get("key", r["symbol"]) == key
             and r["side"] == side and lo <= (r.get("rr") or 0) < hi]
-    if not rows:
-        return []
-    try:
-        bars = plan._candles(symbol)
-    except Exception:
-        return []
-    out = []
+    out, bars = [], {}
     for r in rows:
-        s = plan.score(r, bars)
+        try:
+            if r["symbol"] not in bars:
+                bars[r["symbol"]] = plan._candles(r["symbol"])
+        except Exception:
+            continue
+        s = plan.score(r, bars[r["symbol"]])
         if s:
             out.append(s)
     return out
@@ -236,10 +282,10 @@ def confirm(snap, p):
         hist = _history(snap)
         err = None
     except Exception as e:                                   # no history from the feed
-        hist, err = [], str(e)[:160]
+        hist, err = {"plans": [], "leans": []}, str(e)[:160]
     band_lo, band_hi = rr_band(p["rr"])
-    sim = [(o, r) for s, _, rr, _, o, r in hist if s == side and band_lo <= rr < band_hi]
-    live = _live(snap["symbol"], side, band_lo, band_hi)
+    sim = [(o, r) for s, _, rr, _, o, r, _ in hist["plans"] if s == side and band_lo <= rr < band_hi]
+    live = _live(snap.get("key") or snap["symbol"], side, band_lo, band_hi)
     rows = sim + live
     n = len(rows)
     wins = sum(o == "target" for o, _ in rows)
@@ -247,7 +293,7 @@ def confirm(snap, p):
     avg_r = sum(r for _, r in rows) / n if n else None
     out = {"needed": need, "won": won, "n": n, "rr_band": [band_lo, None if band_hi == float("inf") else band_hi], "n_backtest": len(sim), "n_live": len(live),
            "wins": wins, "stops": sum(o == "stop" for o, _ in rows), "closes": sum(o == "close" for o, _ in rows),
-           "avg_r": avg_r, "replayed": len(hist), "error": err, "min_n": MIN_N}
+           "avg_r": avg_r, "replayed": len(hist["plans"]), "error": err, "min_n": MIN_N}
     if need is None:
         out.update(band="none", edge=None, se=None, why="No target inside the day's range, so there is nothing to confirm.")
         return out
@@ -267,3 +313,48 @@ def confirm(snap, p):
         band, why = "avoid", "Similar plans won less often than this one needs to break even."
     out.update(band=band, edge=edge, se=se, why=why)
     return out
+
+
+# ---------------------------------------------------------------- the lean and the sentiment call, replayed
+def _rate(rows):
+    n = len(rows)
+    hits = sum(rows)
+    return {"n": n, "hits": hits, "pct": round(hits / n * 100, 1) if n else None,
+            # how far from a coin flip, in standard errors (2+ is worth a look)
+            "z": round((hits / n - 0.5) / math.sqrt(0.25 / n), 1) if n else None}
+
+
+def lean_replay(snap):
+    """How the lean's price readings and the sentiment call did over the replayed days."""
+    hist = _history(snap)
+    leans = [x for x in hist["leans"] if abs(x["move"]) > 1e-12]
+    hit = lambda d, m: (d == service.BULL and m > 0) or (d == service.BEAR and m < 0)  # noqa: E731
+    out = {"lean": _rate([hit(x["lean"], x["move"]) for x in leans if x["lean"] in (service.BULL, service.BEAR)]),
+           "readings": {}, "moments": len(leans)}
+    for k in ("opening_range", "vwap", "trend_15m", "trend_1h", "trend_1d"):
+        out["readings"][k] = _rate([hit(x["dirs"][k], x["move"]) for x in leans if x["dirs"].get(k) in (service.BULL, service.BEAR)])
+    # The sentiment call: lean of 2+ and a Take plan in the lean's direction.
+    want = {"buy": service.BULL, "sell": service.BEAR}
+    call = [(o, r) for s, v, _, _, o, r, ln in hist["plans"] if v == "take" and ln == want[s]]
+    out["call"] = _summ_r(call)
+    # Every plan, split by whether the lean agreed with its side.
+    out["plans_by_lean"] = {
+        "agrees": _summ_r([(o, r) for s, _, _, _, o, r, ln in hist["plans"] if ln == want[s]]),
+        "against": _summ_r([(o, r) for s, _, _, _, o, r, ln in hist["plans"] if ln in (service.BULL, service.BEAR) and ln != want[s]]),
+        "mixed": _summ_r([(o, r) for s, _, _, _, o, r, ln in hist["plans"] if ln == "mixed"]),
+    }
+    # Shown as a call only with 30+ trades and an average profit 2+ standard errors above zero.
+    out["shown"] = out["call"]["n"] >= MIN_N and (out["call"]["z"] or 0) >= 2
+    return out
+
+
+def _summ_r(rows):
+    n = len(rows)
+    if not n:
+        return {"n": 0, "won": None, "avg_r": None, "z": None}
+    rs = [r for _, r in rows]
+    avg = sum(rs) / n
+    sd = math.sqrt(sum((r - avg) ** 2 for r in rs) / max(n - 1, 1))
+    return {"n": n, "won": round(sum(o == "target" for o, _ in rows) / n * 100, 1), "avg_r": round(avg, 3),
+            # average in standard errors: 2+ means unlikely to be luck
+            "z": round(avg / (sd / math.sqrt(n)), 1) if sd > 0 and n > 1 else None}
