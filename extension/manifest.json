@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tiyaa",
   "description": "Side panel for any chart: the day's levels and range to trade, a Buy/Sell trade planner, sentiment, F&O and strategy tests, from your local Tiyaa. Read-only; never places orders.",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "action": {
     "default_title": "Open Tiyaa",
     "default_icon": {

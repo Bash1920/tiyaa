@@ -82,3 +82,8 @@ button.side.sell { color: var(--down); border-color: rgba(239,68,68,.4); }
 button.side.buy.on { background: var(--up); color: #04120a; }
 button.side.sell.on { background: var(--down); color: #fff; }
 .pill.up { color: var(--up); border-color: rgba(34,197,94,.4); } .pill.down { color: var(--down); border-color: rgba(239,68,68,.4); } .pill.warn { color: var(--warn); border-color: rgba(234,179,8,.4); }
+.tm { margin-top: 8px; }
+.tm th { text-align: left; font-weight: 600; color: var(--muted); font-size: 10px; padding: 3px 4px; border-bottom: 1px solid var(--line); }
+.tm td { padding: 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tm td.v { font-family: var(--mono); text-align: right; }
+.tm a[data-sym], #watchedit { cursor: pointer; text-decoration: underline; }

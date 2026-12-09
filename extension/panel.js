@@ -8,7 +8,8 @@ const HAS_TABS = typeof chrome !== 'undefined' && !!chrome.tabs;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dec = (v) => { const a = Math.abs(+v); return !isFinite(a) || a >= 1 || a === 0 ? 2 : a >= 0.01 ? 4 : 6; };
-const fnum = (v, d) => v == null || !isFinite(+v) ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d ?? dec(v), maximumFractionDigits: d ?? dec(v) });
+const fnumG = (v, d) => v == null || !isFinite(+v) ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d ?? dec(v), maximumFractionDigits: d ?? dec(v) });
+const fnum = fnumG;
 const fpct = (v, d = 2) => v == null || !isFinite(+v) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}%`;
 const fR = (v) => v == null ? '<span class="muted">—</span>' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : 'muted'}">${v > 0 ? '+' : ''}${Number(v).toFixed(2)}R</span>`;
 const fbig = (v) => { if (v == null || !isFinite(+v)) return '—'; const a = Math.abs(v), s = v < 0 ? '-' : ''; return a >= 1e7 ? `${s}${(a / 1e7).toFixed(2)}Cr` : a >= 1e5 ? `${s}${(a / 1e5).toFixed(2)}L` : a >= 1e3 ? `${s}${(a / 1e3).toFixed(1)}K` : `${s}${Math.round(a)}`; };
@@ -18,7 +19,7 @@ const START = `<p>Start both, each in its own terminal:</p>
   <p><code>cd ~/"Tiyaa MCP"/backend && npm start</code></p>
   <p><code>cd ~/"Tiyaa MCP"/webui && venv/bin/python app.py</code></p>`;
 
-const S = { symbol: '', tf: '15m', tab: 'sentiment', pinned: false, detected: null, off: [], bars: 3000 };
+const S = { symbol: '', tf: '15m', tab: 'sentiment', pinned: false, detected: null, off: [], bars: 3000, watch: 'NIFTY,BANKNIFTY,BTCUSD,XAUUSD,EURUSD,CRUDEOIL' };
 let timer = null, seq = 0;
 
 // ---------------------------------------------------------------- data
@@ -49,12 +50,12 @@ const errHtml = (e) => `<div class="err"><b>${esc(e.message)}</b>${e.offline ? S
 const store = {
   async load() {
     if (!HAS_TABS) return;
-    const v = await chrome.storage.local.get(['tf', 'tab', 'pinned', 'symbol', 'off', 'bars']);
+    const v = await chrome.storage.local.get(['tf', 'tab', 'pinned', 'symbol', 'off', 'bars', 'watch']);
     Object.assign(S, Object.fromEntries(Object.entries(v).filter(([, x]) => x != null)));
     if (!['sentiment', 'fno', 'test'].includes(S.tab)) S.tab = 'sentiment';   // the Signal tab is gone
   },
   save() {
-    if (HAS_TABS) chrome.storage.local.set({ tf: S.tf, tab: S.tab, pinned: S.pinned, symbol: S.pinned ? S.symbol : '', off: S.off, bars: S.bars });
+    if (HAS_TABS) chrome.storage.local.set({ tf: S.tf, tab: S.tab, pinned: S.pinned, symbol: S.pinned ? S.symbol : '', off: S.off, bars: S.bars, watch: S.watch });
   },
 };
 
@@ -215,6 +216,7 @@ async function sentimentView(my, first) {
       </div>
       <p class="note">Use these as levels for the direction you read on your chart: targets inside the range, no buying into the call wall or selling into the put wall.
         ${st?.range?.n ? `The day stayed inside the expected range on ${st.range.inside} of ${st.range.n} logged days (${st.range.pct}%).` : 'How often the day stays inside the expected range is measured from your log as days complete.'}</p></div>
+    <div class="card" id="trendmap">${spin('Reading the trend on 15m, 1h, 4h, daily and weekly bars…')}</div>
     ${plannerHtml(d, pst)}
     <div class="card">
       <div class="row"><h3 style="margin:0">Lean</h3><span class="spacer"></span><span class="${lc}" style="font-weight:800">${esc(lw)}</span></div>
@@ -222,9 +224,66 @@ async function sentimentView(my, first) {
       <div class="box warn">A <b>count</b> of the readings below, not a forecast. Let your chart decide direction. ${measured}</div>
       <div id="leanrep">${spin('Replaying the lean on the last 60 days…')}</div>
       <div style="margin-top:8px">${reads}</div>
-      <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>`;
+      <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>
+    <div class="card" id="watch">${spin('Reading your morning watchlist…')}</div>`;
   if (S.side && S.sideFor === S.symbol) planFetch(my);
+  trendFetch(my); watchFetch(my);
   repFetch(my, d, pst);
+}
+
+// ---------------------------------------------------------------- Trend map
+// What each timeframe has been doing: a description, not a forecast.
+const DIR = { up: ['▲ Up', 'up'], down: ['▼ Down', 'down'], sideways: ['– Sideways', 'muted'], 'n/a': ['· n/a', 'muted'] };
+const SH = { up: '▲', down: '▼', sideways: '–', 'n/a': '·' };
+function trendHtml(t) {
+  const fnum = (v) => fnumG(v, t.price < 10 ? 4 : undefined);   // forex needs 4 decimals
+  const rows = t.rows.map((r) => {
+    const [w, c] = DIR[r.direction] || DIR['n/a'];
+    if (!r.range) return `<tr><td>${esc(r.name)}</td><td class="${c}">${w}</td><td colspan="3" class="muted">${esc(r.note || '')}</td></tr>`;
+    const h = r.held;
+    const pos = r.position == null ? '—' : r.where === 'above' || r.where === 'below' ? `<span class="warn">${esc(r.where)}</span>` : `${Math.round(r.position)}%`;
+    return `<tr title="Last completed bar ${new Date(r.bar_time).toLocaleString()} · 20-bar average ${fnum(r.sma20)} · typical range (ATR) ${fnum(r.range.atr)} (${r.range.atr_pct.toFixed(2)}%)">
+      <td>${esc(r.name)}</td><td class="${c}"><b>${w}</b>${r.strength != null ? ` <span class="muted">${r.strength > 0 ? '+' : ''}${r.strength.toFixed(1)}</span>` : ''}</td>
+      <td class="v">${fnum(r.range.low)} – ${fnum(r.range.high)}</td><td class="v">${pos}</td>
+      <td class="v">${h?.n ? `${h.pct}% <span class="muted">of ${h.n}</span>` : '<span class="muted">—</span>'}</td></tr>`;
+  }).join('');
+  const L = t.levels || {};
+  const lv = [L.prev_day && `<span>Previous day (${esc(L.prev_day.date)})</span><span class="v">H ${fnum(L.prev_day.high)} · L ${fnum(L.prev_day.low)} · C ${fnum(L.prev_day.close)}</span>`,
+    L.prev_week && `<span>Previous week (to ${esc(L.prev_week.ending)})</span><span class="v">H ${fnum(L.prev_week.high)} · L ${fnum(L.prev_week.low)} · C ${fnum(L.prev_week.close)}</span>`,
+    L.opening_range && `<span>Opening range (09:15–09:30)</span><span class="v">${fnum(L.opening_range.low)} – ${fnum(L.opening_range.high)}</span>`].filter(Boolean).join('');
+  const s = t.summary;
+  return `<div class="row"><h3 style="margin:0">Trend map</h3><span class="spacer"></span><span class="sub">${s.up} up · ${s.down} down · ${s.sideways} sideways</span></div>
+    <div class="box ${s.higher === s.intraday && s.higher !== 'mixed' ? 'good' : 'warn'}">${esc(s.text)}</div>
+    <table class="tm"><tr><th>Timeframe</th><th>Direction</th><th>Last bar's range</th><th>Price in it</th><th>Held next bar</th></tr>${rows}</table>
+    <div class="kv" style="margin-top:6px">${lv}</div>
+    <p class="note">Describes what each timeframe has done, not what it will do. <b>Up</b>: close above its 20-bar average, the 20 above the 50, and the 20 rising; <b>Down</b> the mirror; otherwise <b>Sideways</b>. The small number is distance from the 20-bar average in typical ranges (ATR). "Held next bar" is how often this direction was followed by a next bar closing the same way, on this instrument's history: near 50% is a coin flip. Completed bars only. Hover a row for details.</p>`;
+}
+async function trendFetch(my) {
+  try {
+    const t = await get(`/sentiment/api/${encodeURIComponent(S.symbol)}/trend`);
+    if (!stale(my) && $('trendmap')) $('trendmap').innerHTML = trendHtml(t);
+  } catch (e) { if (!stale(my) && $('trendmap')) $('trendmap').innerHTML = `<div class="err">Trend map: ${esc(e.message)}</div>`; }
+}
+function watchHtml(w) {
+  const tfs = ['15m', '1h', '4h', '1d', '1w'];
+  const rows = w.items.map((i) => i.error
+    ? `<tr><td><a data-sym="${esc(i.symbol)}">${esc(i.symbol)}</a></td><td colspan="6" class="muted">${esc(i.error)}</td></tr>`
+    : `<tr><td><a data-sym="${esc(i.symbol)}">${esc(i.symbol)}</a></td>${tfs.map((k) => `<td class="${(DIR[i.dirs[k]] || DIR['n/a'])[1]}" style="text-align:center">${SH[i.dirs[k]] || '·'}</td>`).join('')}
+       <td class="v">${fnum(i.price, i.price < 10 ? 4 : undefined)}${i.ref_close ? ` <span class="${i.price >= i.ref_close ? 'up' : 'down'}">${fpct((i.price / i.ref_close - 1) * 100)}</span>` : ''}</td></tr>`).join('');
+  return `<div class="row"><h3 style="margin:0">Morning watchlist</h3><span class="spacer"></span><a id="watchedit" class="sub">edit</a></div>
+    <table class="tm"><tr><th></th><th>15m</th><th>1h</th><th>4h</th><th>D</th><th>W</th><th>Price · vs prev close</th></tr>${rows}</table>
+    <div id="watchform" style="display:none;margin-top:6px"><input id="watchin" value="${esc(S.watch)}" style="width:100%"><div class="sub">Comma-separated, up to 12. Saved in the extension.</div></div>
+    <p class="note">▲ up · ▼ down · – sideways, same rules as the trend map. Click a name to open it.</p>`;
+}
+async function watchFetch(my) {
+  try {
+    const w = await get(`/sentiment/api/watchlist?symbols=${encodeURIComponent(S.watch)}`);
+    if (stale(my) || !$('watch')) return;
+    $('watch').innerHTML = watchHtml(w);
+    $('watchedit').onclick = () => { const f = $('watchform'); f.style.display = f.style.display === 'none' ? '' : 'none'; $('watchin').focus(); };
+    $('watchin').onchange = () => { S.watch = $('watchin').value.toUpperCase().replace(/\s+/g, ''); store.save(); watchFetch(seq); };
+    $('watch').querySelectorAll('[data-sym]').forEach((a) => { a.onclick = () => { S.symbol = a.dataset.sym; S.pinned = true; store.save(); syncInputs(); renderDetected(); load(); }; });
+  } catch (e) { if (!stale(my) && $('watch')) $('watch').innerHTML = `<div class="err">Watchlist: ${esc(e.message)}</div>`; }
 }
 
 // ---------------------------------------------------------------- Trade planner

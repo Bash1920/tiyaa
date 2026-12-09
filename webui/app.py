@@ -184,6 +184,7 @@ import threading  # noqa: E402
 import time as _time  # noqa: E402
 
 from research import tests as research_tests
+from sentiment import trend as sentiment_trend
 from sentiment import chains as sentiment_chains, confirm as sentiment_confirm, plan as sentiment_plan, service as sentiment_service, tracker  # noqa: E402
 
 _sent_cache: dict = {}
@@ -269,6 +270,22 @@ def sentiment_confirm_api(symbol):
 def research_results():
     """The long-history BTC and gold tests, re-run daily."""
     return jsonify(research_tests.results() or {"error": "not run yet"})
+
+
+@app.get("/sentiment/api/watchlist")
+def sentiment_watchlist():
+    """Trend direction on each timeframe for several instruments, for a morning look."""
+    syms = request.args.get("symbols")
+    return jsonify(sentiment_trend.watchlist(syms.split(",") if syms else None))
+
+
+@app.get("/sentiment/api/<path:symbol>/trend")
+def sentiment_trend_api(symbol):
+    """Direction and range on 15m, 1h, 4h, daily and weekly bars."""
+    try:
+        return jsonify(sentiment_trend.build(symbol))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 502
 
 
 @app.get("/sentiment/api/chains/status")

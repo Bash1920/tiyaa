@@ -64,6 +64,18 @@ about 0.2 MB a day each (`webui/sentiment/chains.py`). Past chains are not avail
 so this is what will let the option-chain readings be replayed and tested after 20-30 trading days.
 `/sentiment/api/chains/status` shows how much is saved. Keep the web UI running in market hours.
 
+**Trend map and morning watchlist** (Sentiment tab, `webui/sentiment/trend.py`): for the open instrument,
+the direction on 15m, 1h, 4h, daily and weekly bars, each with its last completed bar's range, where
+price sits in it, and how often that direction was followed by a next bar closing the same way on the
+instrument's own history. Up = close above the 20-bar average, the 20 above the 50, and the 20 rising;
+Down the mirror; otherwise Sideways. Completed bars only. Also the previous day's and week's high, low and
+close, and NSE's 09:15-09:30 opening range. It describes what each timeframe has done, not a forecast, and
+the timeframes are not added into one score. The watchlist shows the same directions for several
+instruments at once (default NIFTY, BANKNIFTY, BTCUSD, XAUUSD, EURUSD, CRUDEOIL; "edit" to change, saved
+in the extension). Routes: `/sentiment/api/<symbol>/trend`, `/sentiment/api/watchlist?symbols=A,B`.
+Before 09:15 IST the Indian rows use the last completed session; GIFT Nifty and overnight cues are not
+included. MCX daily history is about 80 bars, so MCX has no weekly row.
+
 **Long-history research for BTC and gold** (`webui/research/`): `store.py` keeps free Binance history on
 disk (BTC and ETH since 2017, gold via PAX Gold since 2020, on 15m/1h/4h/1d; BTC and ETH funding rates;
 BTC open interest and long/short ratios since Sept 2020) and tops it up. `tests.py` re-runs fixed ideas
