@@ -345,6 +345,9 @@ def lean_replay(snap):
     }
     # Shown as a call only with 30+ trades and an average profit 2+ standard errors above zero.
     out["shown"] = out["call"]["n"] >= MIN_N and (out["call"]["z"] or 0) >= 2
+    if snap.get("fno"):
+        from . import chains
+        out["chains"] = chains.status().get((snap.get("key") or "").upper())
     return out
 
 

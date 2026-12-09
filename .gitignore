@@ -27,3 +27,4 @@ webui/**/__pycache__/
 webui/sentiment/log.jsonl
 dist/
 webui/sentiment/plans.jsonl
+webui/sentiment/chains/

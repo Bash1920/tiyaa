@@ -330,7 +330,8 @@ function leanRepHtml(rep) {
   return `<div class="box ${L.z >= 2 ? 'good' : 'warn'}" style="margin-top:8px"><b>Replayed on the last 60 days</b> (${rep.moments} moments):
       the lean matched the next hour's move <b>${L.pct}%</b> of ${L.n} times. 50% is a coin flip; only readings marked green beat it by 2+ standard errors.
       <div class="kv" style="margin-top:6px">${rows}</div>
-      <span class="muted">Price readings only: option-chain readings and India VIX are not replayable yet.</span></div>`;
+      <span class="muted">Price readings only: option-chain readings and India VIX are not replayable yet${rep.chains
+        ? `; their history is being saved (${rep.chains.days} trading day${rep.chains.days === 1 ? '' : 's'} so far${rep.chains.first ? `, since ${esc(rep.chains.first)}` : ''}; about 20-30 are needed)` : ''}.</span></div>`;
 }
 async function repFetch(my, d, pst) {
   try {

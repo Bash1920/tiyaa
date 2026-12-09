@@ -57,6 +57,13 @@ Dhan, Binance, Delta, Yahoo, Investing; elsewhere it reads the tab title) and ma
 
 The toolbar badge shows the lean (▲ / ▼ / –) per tab. 📌 stops the panel following the chart.
 
+**Option-chain history** (git-ignored, `webui/sentiment/chains/NIFTY-2026-12.jsonl` and so on): while the
+web UI runs, every 15 minutes of the NSE session (09:15-15:30 IST) it saves NIFTY's and BANKNIFTY's
+option chain (every strike's LTP, OI, OI change, IV, volume), futures, PCR, walls, straddle and India VIX,
+about 0.2 MB a day each (`webui/sentiment/chains.py`). Past chains are not available for free anywhere,
+so this is what will let the option-chain readings be replayed and tested after 20-30 trading days.
+`/sentiment/api/chains/status` shows how much is saved. Keep the web UI running in market hours.
+
 **Logs** (git-ignored): `webui/sentiment/log.jsonl` (snapshots, at most every 15 minutes in market
 hours; NIFTY and BANKNIFTY in the background) and `webui/sentiment/plans.jsonl` (every plan you open
 in market hours, and the sentiment call). Both are keyed by one name per instrument, so `GOLDM`,
