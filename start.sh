@@ -9,6 +9,10 @@
 cd "$(dirname "$0")" || exit 1
 ROOT="$PWD"
 mkdir -p logs
+# keep logs small: anything over 20 MB is moved to .1 (one old copy kept)
+for f in logs/*.log; do
+  [ -f "$f" ] && [ "$(stat -f%z "$f")" -gt 20000000 ] && mv -f "$f" "$f.1"
+done
 up() { lsof -ti "tcp:$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
 if [ "$1" = "status" ]; then

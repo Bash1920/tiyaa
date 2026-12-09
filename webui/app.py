@@ -26,6 +26,9 @@ ALLOWED = {"insight", "fno", "quote", "market-data"}
 START_HINT = 'cd ~/"Tiyaa MCP"/backend && npm start'
 
 app = Flask(__name__)
+# one line per request filled the log; errors still show
+import logging  # noqa: E402
+logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 
 @app.get("/")
@@ -55,6 +58,13 @@ def costs_set():
         return jsonify(labdata.save_costs(request.get_json(force=True) or {}))
     except (ValueError, TypeError) as e:
         return jsonify(error=str(e)), 400
+
+
+@app.get("/api/status")
+def system_status():
+    """Is Tiyaa collecting what it needs? Servers, option-chain saving, daily jobs, settings."""
+    import health
+    return jsonify(health.status())
 
 
 @app.get("/api/health")

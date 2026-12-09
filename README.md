@@ -23,12 +23,16 @@ cd ~/"Tiyaa MCP"/webui && python3.12 -m venv venv && venv/bin/pip install -r req
 cd ~/"Tiyaa MCP" && ./start.sh                     # both servers in the background, logs in logs/
 cd ~/"Tiyaa MCP" && ./start.sh status              # what is running
 cd ~/"Tiyaa MCP" && ./stop.sh                      # stop both
-cd ~/"Tiyaa MCP" && scripts/autostart.sh install   # optional: start at every login (uninstall to remove)
+cd ~/"Tiyaa MCP" && scripts/autostart.sh install   # optional: start at login and restart a stopped server (uninstall to remove)
 cd ~/"Tiyaa MCP"/webui && PYTHONPATH=. venv/bin/python -m unittest discover -s tests   # tests
 ```
 
 `start.sh` also keeps the Mac from idle-sleeping while the web UI runs (a closed lid still sleeps it):
 the web UI saves option chains in market hours and re-tests once a day, and missed days are lost.
+The login item runs `scripts/watch.sh`, which checks every minute and restarts a server that stopped.
+**Health:** `localhost:5055/api/status` checks the servers, today's option-chain snapshots (expected vs
+saved), the daily re-test, the stored history, your costs, the login item and keep-awake; the side
+panel shows a red box when data is being lost and an amber line for things to check.
 The servers can still be run by hand: `backend && npm start`, `webui && venv/bin/python app.py`.
 
 **Costs** (fees + spread + slippage, round trip) are one setting for the whole system, by market

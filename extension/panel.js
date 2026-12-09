@@ -198,7 +198,7 @@ async function sentimentView(my, first) {
     return `<div class="reading" title="${esc(r.how)}"><span>${esc(r.name)}</span>
       <b class="${c}">${a} ${esc(r.direction)}</b><span class="val">${esc(r.value)}${m?.n ? ` · right next hour ${m.pct}% of ${m.n}` : ''}</span></div>`;
   }).join('');
-  $('out').innerHTML = `<div class="card">
+  $('out').innerHTML = `<div id="health"></div><div class="card">
       <div class="row"><span class="big" style="font-size:24px">${fnum(d.spot)}</span>
         ${R.prev_close ? `<span class="${d.spot >= R.prev_close ? 'up' : 'down'}">${fpct((d.spot / R.prev_close - 1) * 100)}</span>` : ''}
         <span class="spacer"></span><span class="sub">${esc(S.symbol)} · ${esc(sess)}</span></div>
@@ -227,8 +227,24 @@ async function sentimentView(my, first) {
       <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>
     <div class="card" id="watch">${spin('Reading your morning watchlist…')}</div>`;
   if (S.side && S.sideFor === S.symbol) planFetch(my);
-  trendFetch(my); watchFetch(my);
+  trendFetch(my); watchFetch(my); healthFetch(my);
   repFetch(my, d, pst);
+}
+
+// ---------------------------------------------------------------- System health
+// Shown only when something needs attention: a server down or option chains being missed
+// (red), or something stale or left at its default (amber).
+async function healthFetch(my) {
+  let h;
+  try { h = await get('/api/status'); } catch { return; }
+  if (stale(my) || !$('health')) return;
+  const bad = h.checks.filter((c) => c.level === 'bad'), warn = h.checks.filter((c) => c.level === 'warn');
+  if (!bad.length && !warn.length) { $('health').innerHTML = ''; return; }
+  const li = (c) => `<li><b>${esc(c.name)}</b>: ${esc(c.detail)}</li>`;
+  $('health').innerHTML = `<div class="box ${bad.length ? 'bad' : 'warn'}" style="margin:0 0 10px">
+    ${bad.length ? `<b>Tiyaa needs attention</b><ul style="margin:4px 0 0 16px;padding:0">${bad.map(li).join('')}</ul>` : ''}
+    ${warn.length ? `<details><summary>${warn.length} thing${warn.length > 1 ? 's' : ''} to check</summary>
+      <ul style="margin:4px 0 0 16px;padding:0">${warn.map(li).join('')}</ul></details>` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- Trend map

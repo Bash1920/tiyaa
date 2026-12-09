@@ -131,6 +131,19 @@ class MarketHours(unittest.TestCase):
             self.assertFalse(d(15, 31))
 
 
+class Health(unittest.TestCase):
+    def test_chain_slots_expected(self):
+        import health
+        with mock.patch.object(service, "traded_today", return_value=True), \
+                mock.patch.object(chains, "DIR", Path(tempfile.mkdtemp())):
+            self.assertIsNone(health._chains_today(datetime(2026, 12, 9, 9, 20, tzinfo=IST)))   # too early
+            exp, saved = health._chains_today(datetime(2026, 12, 9, 10, 0, tzinfo=IST))
+            self.assertEqual(exp, 3)
+            self.assertEqual(saved, {"NIFTY": 0, "BANKNIFTY": 0})
+            self.assertEqual(health._chains_today(datetime(2026, 12, 9, 18, 0, tzinfo=IST))[0], 25)
+        self.assertIsNone(health._chains_today(datetime(2026, 12, 12, 11, 0, tzinfo=IST)))      # Saturday
+
+
 class Costs(unittest.TestCase):
     def test_markets(self):
         for sym, m in [("BTCUSD", "crypto"), ("XAUUSD", "gold"), ("EURUSD", "forex"), ("NIFTY", "india"),
