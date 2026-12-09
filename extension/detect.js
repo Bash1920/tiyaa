@@ -55,12 +55,19 @@
     const key = d ? `${d.symbol}|${d.tfRaw}` : '';
     if (key === last) return;
     last = key;
-    if (d) chrome.runtime.sendMessage({ type: 'tiyaa-detected', data: d }).catch(() => {});  // panel may be closed
+    if (!d) return;
+    // After the extension is reloaded, a page opened before it still runs this old copy,
+    // cut off from the extension: sending then throws "Extension context invalidated".
+    // Stop quietly instead; reloading the page loads the new copy.
+    if (!chrome.runtime?.id) { clearInterval(timer); return; }
+    try {
+      chrome.runtime.sendMessage({ type: 'tiyaa-detected', data: d }).catch(() => {});  // panel may be closed
+    } catch { clearInterval(timer); }
   }
 
   chrome.runtime.onMessage.addListener((msg, _s, reply) => {
     if (msg?.type === 'tiyaa-detect') { let d = null; try { d = detect(); } catch { /* */ } reply(d); }
   });
-  setInterval(tick, 1500);
+  const timer = setInterval(tick, 1500);
   tick();
 })();

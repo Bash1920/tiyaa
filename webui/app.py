@@ -183,7 +183,7 @@ def lab_runs():
 import threading  # noqa: E402
 import time as _time  # noqa: E402
 
-from sentiment import plan as sentiment_plan, service as sentiment_service, tracker  # noqa: E402
+from sentiment import confirm as sentiment_confirm, plan as sentiment_plan, service as sentiment_service, tracker  # noqa: E402
 
 _sent_cache: dict = {}
 _sent_locks: dict = {}
@@ -244,6 +244,15 @@ def sentiment_plan_api(symbol):
         p["symbol"] = d["symbol"]
         return p
     return _snapshot_response(symbol, build)
+
+
+@app.get("/sentiment/api/<path:symbol>/confirm")
+def sentiment_confirm_api(symbol):
+    """Win rate the current plan needs vs what similar past plans achieved. Not logged."""
+    side = request.args.get("side", "").lower()
+    if side not in ("buy", "sell"):
+        return jsonify(error="side must be buy or sell"), 400
+    return _snapshot_response(symbol, lambda d: sentiment_confirm.confirm(d, sentiment_plan.make(d, side)))
 
 
 @app.get("/sentiment/api/<path:symbol>/plans")

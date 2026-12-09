@@ -56,7 +56,13 @@ expected day range, with a verdict on R:R after costs: Take (1.5+), Marginal (1 
 1). Plans opened while the market is open are logged to `webui/sentiment/plans.jsonl` and scored on the
 5-minute candles that follow (target 1 or stop first), so the panel shows how the plans have worked out.
 The sentiment's own Buy/Sell call (lean of 2+ readings and a Take plan) is logged and scored the same way
-but stays hidden until it has 30 trades with a positive average after costs (`webui/sentiment/plan.py`). The toolbar icon's badge shows the
+but stays hidden until it has 30 trades with a positive average after costs (`webui/sentiment/plan.py`). Each plan also gets a
+**Confirmation**: the win rate it needs to break even after costs, `(1 + cost) / (R:R + 1)`, next to the
+win rate similar plans actually achieved (same instrument and side, R:R in the same band). Those come from
+replaying the planner's rules on the last 60 days of 15-minute candles (1h support/resistance, opening range,
+VWAP, ATR expected range; OI walls and the lean cannot be replayed) plus your own scored plans. Go = beats
+what it needs by 2+ standard errors and made money on average; Weak = beats it by less; Hold = within 1
+standard error; Avoid = below it; under 30 similar plans = not enough history (`webui/sentiment/confirm.py`). The toolbar icon's badge shows the
 lean (▲ / ▼ / –) for each tab, even with the panel closed; hover it for the range to trade. The 📌
 button stops it following the chart. Read-only; it never places orders.
 

@@ -249,6 +249,7 @@ function planHtml(p) {
   return `<div class="row" style="margin-top:10px"><span class="big ${p.side === 'buy' ? 'up' : 'down'}" style="font-size:22px">${sideW.toUpperCase()}</span>
       <span class="pill ${vc === 'good' ? 'up' : vc === 'bad' ? 'down' : 'warn'}" style="font-size:13px">${esc(vw)}</span></div>
     <div class="box ${vc}">${esc(p.why)}</div>
+    <div id="confout">${spin('Checking how similar plans worked out…')}</div>
     <div class="kv">
       <span>Entry (now)</span><span class="v">${fnum(p.entry)}</span>
       <span>Stop loss</span><span class="v down">${fnum(p.stop)}</span>
@@ -260,7 +261,37 @@ function planHtml(p) {
       <span>R:R after costs</span><span class="v">${p.rr_net.toFixed(2)} <span class="muted">· costs ${p.fee_r.toFixed(2)}R</span></span>
     </div>
     <p class="note">${esc(agree)} ${p.logged ? 'Logged: it will be scored on the candles that follow (target 1 or stop first).' : p.log_note === 'recent' ? `A ${esc(p.side)} plan for ${esc(S.symbol)} was logged in the last 15 minutes, so this one is not logged again.` : 'Not logged: plans are recorded only while the market is open.'}
-      Take = R:R 1.5+ after costs, Marginal = 1 to 1.5, Skip = under 1.</p>`;
+      Take = R:R 1.5+ after costs, Marginal = 1 to 1.5, Skip = under 1. Confirmation replays the same rules on the last 60 days:
+      Go = similar plans beat the win rate this one needs by 2+ standard errors and made money; Weak = beat it by less; Hold = no measurable edge; Avoid = below it.</p>`;
+}
+const BAND = {
+  go: ['GO', 'good'], weak: ['WEAK', 'warn'], hold: ['HOLD', 'warn'], avoid: ['AVOID', 'bad'],
+  unproven: ['NOT ENOUGH HISTORY', ''], none: ['NOTHING TO CONFIRM', ''],
+};
+function confHtml(c, verdict) {
+  const clash = (['go', 'weak'].includes(c.band) && verdict === 'skip') || (c.band === 'avoid' && verdict === 'take');
+  const clashNote = clash ? `<br><b>The R:R verdict (${esc(verdict)}) and the confirmation disagree.</b> The verdict is a rule of thumb about distance;
+    the confirmation is what plans like this actually did, so it is the better guide.` : '';
+  const [w, cls] = BAND[c.band] || [c.band, ''];
+  const pc = (x) => x == null ? '—' : `${Math.round(x * 100)}%`;
+  const pill = cls === 'good' ? 'up' : cls === 'bad' ? 'down' : 'warn';
+  const band = c.rr_band ? `R:R ${c.rr_band[0]}${c.rr_band[1] != null ? `–${c.rr_band[1]}` : '+'}` : '';
+  const src = [c.n_backtest ? `${c.n_backtest} replayed` : '', c.n_live ? `${c.n_live} of yours` : ''].filter(Boolean).join(', ');
+  return `<div class="box ${cls}" style="margin-top:8px">
+      <div class="row"><b>Confirmation</b><span class="pill ${pill}" style="font-size:13px">${esc(w)}</span></div>
+      <div class="kv" style="margin:6px 0 4px">
+        <span>Needs to win</span><span class="v">${pc(c.needed)}</span>
+        <span>Similar plans won</span><span class="v ${c.won != null && c.needed != null ? (c.won >= c.needed ? 'up' : 'down') : ''}">${pc(c.won)}</span>
+        ${c.avg_r != null ? `<span>Their average</span><span class="v">${fR(c.avg_r)}</span>` : ''}
+      </div>
+      <span class="muted">${esc(c.why)} Similar = ${esc(S.side)}, ${esc(band)}: ${c.n} plans${src ? ` (${src})` : ''}${c.n ? ` · target ${c.wins}, stop ${c.stops}, closed ${c.closes}` : ''}.${clashNote}</span>
+    </div>`;
+}
+async function confFetch(my, verdict) {
+  try {
+    const c = await get(`/sentiment/api/${encodeURIComponent(S.symbol)}/confirm?side=${S.side}`);
+    if (!stale(my) && $('confout')) $('confout').innerHTML = confHtml(c, verdict);
+  } catch (e) { if (!stale(my) && $('confout')) $('confout').innerHTML = `<div class="err">Confirmation: ${esc(e.message)}</div>`; }
 }
 function recordHtml(pst) {
   const u = pst?.user;
@@ -286,7 +317,7 @@ async function planFetch(my) {
   if (!out) return;
   try {
     const p = await get(`/sentiment/api/${encodeURIComponent(S.symbol)}/plan?side=${S.side}`);
-    if (!stale(my) && $('planout')) $('planout').innerHTML = planHtml(p);
+    if (!stale(my) && $('planout')) { $('planout').innerHTML = planHtml(p); confFetch(my, p.verdict); }
   } catch (e) { if (!stale(my) && $('planout')) $('planout').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 document.addEventListener('click', (e) => {

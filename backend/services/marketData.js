@@ -329,7 +329,9 @@ async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
 
   for (const src of [primary, ...fallbacks]) {
     const hit = cache.get(keyFor(src));
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    // Only a fetch at least as large as this request may answer it: a cached
+    // 300-bar read must not be returned for a 1000-bar request.
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS && (hit.n || hit.candles.length) >= limit) {
       return { candles: hit.candles.slice(-limit), source: src };
     }
   }
@@ -360,7 +362,7 @@ async function fetchCandlesWithSource(symbol, timeframe = '1h', limit = 200) {
   }
   if (!candles) throw lastErr;
 
-  cache.set(keyFor(source), { at: Date.now(), candles });
+  cache.set(keyFor(source), { at: Date.now(), candles, n: fetchN });
   try { db.storeCandles(symbol, timeframe, candles, source); } catch (e) {
     console.error('candle store failed:', e.message);
   }
