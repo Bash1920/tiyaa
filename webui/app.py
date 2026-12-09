@@ -183,7 +183,7 @@ def lab_runs():
 import threading  # noqa: E402
 import time as _time  # noqa: E402
 
-from sentiment import service as sentiment_service, tracker  # noqa: E402
+from sentiment import plan as sentiment_plan, service as sentiment_service, tracker  # noqa: E402
 
 _sent_cache: dict = {}
 _sent_locks: dict = {}
@@ -198,9 +198,8 @@ def sentiment_stats(symbol):
         return jsonify(error=str(e)[:300]), 502
 
 
-@app.get("/sentiment/api/<path:symbol>")
-def sentiment_api(symbol):
-    sym = symbol.strip().upper()
+def _snapshot(sym):
+    """The sentiment snapshot for `sym`, built at most every 20 s. Raises on failure."""
     # One build per symbol at a time: the extension's panel and its toolbar badge
     # often ask together, and the second should wait for the first's answer.
     with _sent_locks_guard:
@@ -208,17 +207,56 @@ def sentiment_api(symbol):
     with lock:
         hit = _sent_cache.get(sym)
         if hit and _time.time() - hit[0] < 20:
-            return jsonify(hit[1])
-        try:
-            d = sentiment_service.build(sym)
-        except requests.RequestException as e:
-            return jsonify(error=f"Tiyaa backend not reachable ({e.__class__.__name__}). Start it with: {START_HINT}"), 503
-        except Exception as e:
-            return jsonify(error=str(e)[:300]), 400
+            return hit[1]
+        d = sentiment_service.build(sym)
         tracker.viewed(sym)
         d["logged"] = tracker.record(d)
+        try:
+            d["call"] = sentiment_plan.sentiment_call(d)
+        except Exception as e:
+            d["call"] = {"call": "hold", "why": f"No call: {e}", "plan": None}
         _sent_cache[sym] = (_time.time(), d)
-    return jsonify(d)
+    return d
+
+
+def _snapshot_response(symbol, fn):
+    sym = symbol.strip().upper()
+    try:
+        return jsonify(fn(_snapshot(sym)))
+    except requests.RequestException as e:
+        return jsonify(error=f"Tiyaa backend not reachable ({e.__class__.__name__}). Start it with: {START_HINT}"), 503
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 400
+
+
+@app.get("/sentiment/api/<path:symbol>/plan")
+def sentiment_plan_api(symbol):
+    """Entry, stop and targets for the direction the trader chose. Logged while the market is open."""
+    side = request.args.get("side", "").lower()
+    if side not in ("buy", "sell"):
+        return jsonify(error="side must be buy or sell"), 400
+
+    def build(d):
+        p = sentiment_plan.make(d, side)
+        is_open = tracker.market_open(d)
+        p["logged"] = bool(is_open and sentiment_plan.log(d, p, "user"))
+        p["log_note"] = "logged" if p["logged"] else "recent" if is_open else "closed"
+        p["symbol"] = d["symbol"]
+        return p
+    return _snapshot_response(symbol, build)
+
+
+@app.get("/sentiment/api/<path:symbol>/plans")
+def sentiment_plan_stats(symbol):
+    try:
+        return jsonify(sentiment_plan.stats(symbol))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 502
+
+
+@app.get("/sentiment/api/<path:symbol>")
+def sentiment_api(symbol):
+    return _snapshot_response(symbol, lambda d: d)
 
 
 if __name__ == "__main__":

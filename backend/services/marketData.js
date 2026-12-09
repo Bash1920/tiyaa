@@ -81,6 +81,8 @@ const SYMBOL_ALIASES = {
   NAS100: '^IXIC', US100: '^IXIC', NDX: '^IXIC', US2000: '^RUT',
   EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'JPY=X', USDCAD: 'CAD=X',
   AUDUSD: 'AUDUSD=X', NZDUSD: 'NZDUSD=X', USDCHF: 'CHF=X', EURGBP: 'EURGBP=X',
+  // Yahoo names USD-base pairs by the quote currency alone.
+  USDINR: 'INR=X', EURJPY: 'EURJPY=X', GBPJPY: 'GBPJPY=X', EURINR: 'EURINR=X', GBPINR: 'GBPINR=X',
 
   // --- Indian market (NSE / BSE) ---
   NIFTY: '^NSEI', NIFTY50: '^NSEI', NIFTY_50: '^NSEI', CNXNIFTY: '^NSEI', NSEI: '^NSEI',

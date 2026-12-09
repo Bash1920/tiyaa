@@ -20,7 +20,7 @@ from pathlib import Path
 import requests
 
 from lab import TIYAA_URL
-from . import service
+from . import plan as plan_mod, service
 
 HERE = Path(__file__).resolve().parent
 LOG = HERE / "log.jsonl"
@@ -54,7 +54,19 @@ def market_open(snap_or_symbol) -> bool:
     if s and s.get("mcx"):
         m = now.hour * 60 + now.minute
         return now.weekday() < 5 and 9 * 60 <= m < 23 * 60 + 30
+    if s and weekend_market(s.get("resolved")):
+        # Forex, spot gold and US futures: Sunday 22:00 to Friday 22:00 UTC. (PAX Gold,
+        # read for XAUUSD, trades through the weekend; spot gold does not.)
+        u = datetime.now(timezone.utc)
+        h = u.weekday() * 24 + u.hour          # hours since Monday 00:00 UTC
+        return not (4 * 24 + 22 <= h < 6 * 24 + 22)
     return True
+
+
+def weekend_market(resolved) -> bool:
+    """Instruments that close at the weekend although their feed may not (crypto stays 24/7)."""
+    r = str(resolved or "")
+    return r == "PAXGUSDT" or r.endswith("=X") or r.endswith("=F")
 
 
 def record(snap: dict, force: bool = False) -> bool:
@@ -75,6 +87,14 @@ def record(snap: dict, force: bool = False) -> bool:
                 "indian": snap.get("indian"), "mcx": snap.get("mcx")}
         with LOG.open("a") as f:
             f.write(json.dumps(line) + "\n")
+    # The lean turned into a trade call: logged and scored, but not shown as a
+    # call until it has a record (see plan.py).
+    try:
+        c = plan_mod.sentiment_call(snap)
+        if c["call"] != "hold":
+            plan_mod.log(snap, c["plan"], "sentiment")
+    except Exception as e:
+        print(f"[sentiment] call for {sym}: {e.__class__.__name__}: {e}", flush=True)
     return True
 
 

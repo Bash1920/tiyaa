@@ -20,15 +20,19 @@
     let ex = '';
     const m = s.match(/^([A-Z_]+):(.+)$/);
     if (m) { ex = m[1]; s = m[2]; }
-    s = s.replace(/\d!$/, '');                                   // TradingView continuous futures
+    // TradingView continuous futures (NIFTY1!, MCX:GOLD1!) -> the instrument. Only
+    // for Indian exchanges: COMEX:GC1! or NYMEX:CL1! are names Tiyaa knows as-is.
+    const cont = s.replace(/\d!$/, '');
+    if (['NSE', 'BSE', 'NFO', 'MCX'].includes(ex) || (!ex && INDEX[cont])) s = cont;
     if (INDEX[s]) return INDEX[s];
     const k = s.replace(/[\s_]/g, '');
     if (INDEX[k]) return INDEX[k];
     // Futures / options contracts -> the underlying (F&O data is read for the underlying).
     const c = s.match(/^([A-Z&-]+?)\d{2}(?:[A-Z]{3}|[1-9OND]\d{2})(?:\d+(?:\.\d+)?)?(FUT|CE|PE)$/);
-    if (c) return INDEX[c[1]] || (ex === 'BSE' ? `BSE:${c[1]}` : ex === 'MCX' ? c[1] : `NSE:${c[1]}`);
+    if (c) return INDEX[c[1]] || `${ex === 'BSE' ? 'BSE' : ex === 'MCX' ? 'MCX' : 'NSE'}:${c[1]}`;
     if (ex === 'NSE' || ex === 'BSE') return `${ex}:${s}`;
-    if (ex === 'MCX') return s;
+    // Keep the prefix: bare GOLD / SILVER mean international spot to Tiyaa, MCX:GOLD the MCX contract.
+    if (ex === 'MCX') return `MCX:${s}`;
     if (FX_EX.includes(ex)) return s;
     if (CRYPTO_EX.includes(ex)) {
       if (ex.startsWith('DELTA')) return s.endsWith('.P') ? s : `${s}.P`;

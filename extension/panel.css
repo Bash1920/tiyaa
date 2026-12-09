@@ -76,3 +76,9 @@ ol.s { padding-left: 18px; margin: 6px 0 0; font-size: 12px; }
 ol.s li { padding: 2px 0; }
 .ai { margin-top: 10px; padding: 10px; background: var(--panel2); border-radius: 8px; font-size: 12px; white-space: normal; }
 .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 12px; }
+button.side { flex: 1; font-weight: 700; padding: 9px 0; }
+button.side.buy { color: var(--up); border-color: rgba(34,197,94,.4); }
+button.side.sell { color: var(--down); border-color: rgba(239,68,68,.4); }
+button.side.buy.on { background: var(--up); color: #04120a; }
+button.side.sell.on { background: var(--down); color: #fff; }
+.pill.up { color: var(--up); border-color: rgba(34,197,94,.4); } .pill.down { color: var(--down); border-color: rgba(239,68,68,.4); } .pill.warn { color: var(--warn); border-color: rgba(234,179,8,.4); }

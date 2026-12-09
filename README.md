@@ -49,7 +49,14 @@ reads the tab title), maps the symbol and interval to Tiyaa's names (`NSE:NIFTY1
 opening range, VWAP; then the lean and its readings), **F&O** (PCR, OI walls, max pain, straddle,
 futures build-up) and **Test** (Lab strategies on the chart's timeframe with the test summary and AI
 write-up). There is no trade-signal tab: every engine measured so far loses after costs, so direction
-is left to your own chart reading and the panel supplies the levels. The toolbar icon's badge shows the
+is left to your own chart reading and the panel supplies the levels. Under the levels, **Plan a trade**
+takes the direction you read on your chart (▲ Buy / ▼ Sell) and sets entry (now), a stop just beyond the
+nearest level behind price, target 1 at the nearest level ahead and target 2 at the next, all inside the
+expected day range, with a verdict on R:R after costs: Take (1.5+), Marginal (1 to 1.5) or Skip (under
+1). Plans opened while the market is open are logged to `webui/sentiment/plans.jsonl` and scored on the
+5-minute candles that follow (target 1 or stop first), so the panel shows how the plans have worked out.
+The sentiment's own Buy/Sell call (lean of 2+ readings and a Take plan) is logged and scored the same way
+but stays hidden until it has 30 trades with a positive average after costs (`webui/sentiment/plan.py`). The toolbar icon's badge shows the
 lean (▲ / ▼ / –) for each tab, even with the panel closed; hover it for the range to trade. The 📌
 button stops it following the chart. Read-only; it never places orders.
 

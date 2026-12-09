@@ -160,9 +160,11 @@ const LEAN = { bullish: ['Leaning bullish', 'up'], bearish: ['Leaning bearish', 
 const ARROW = { bullish: ['▲', 'up'], bearish: ['▼', 'down'], neutral: ['–', 'muted'], 'n/a': ['·', 'muted'] };
 async function sentimentView(my, first) {
   if (first) $('out').innerHTML = spin(`Reading ${S.symbol}: option chain, futures, VIX, intraday and trend…`);
-  let d, st;
+  let d, st, pst;
   try {
-    [d, st] = await Promise.all([get(`/sentiment/api/${encodeURIComponent(S.symbol)}`), get(`/sentiment/api/${encodeURIComponent(S.symbol)}/stats`).catch(() => null)]);
+    [d, st, pst] = await Promise.all([get(`/sentiment/api/${encodeURIComponent(S.symbol)}`),
+      get(`/sentiment/api/${encodeURIComponent(S.symbol)}/stats`).catch(() => null),
+      get(`/sentiment/api/${encodeURIComponent(S.symbol)}/plans`).catch(() => null)]);
   } catch (e) { if (!stale(my)) $('out').innerHTML = errHtml(e); return; }
   if (stale(my)) return;
   badge(d);
@@ -213,13 +215,88 @@ async function sentimentView(my, first) {
       </div>
       <p class="note">Use these as levels for the direction you read on your chart: targets inside the range, no buying into the call wall or selling into the put wall.
         ${st?.range?.n ? `The day stayed inside the expected range on ${st.range.inside} of ${st.range.n} logged days (${st.range.pct}%).` : 'How often the day stays inside the expected range is measured from your log as days complete.'}</p></div>
+    ${plannerHtml(d, pst)}
     <div class="card">
       <div class="row"><h3 style="margin:0">Lean</h3><span class="spacer"></span><span class="${lc}" style="font-weight:800">${esc(lw)}</span></div>
       <div class="sub">${d.counts.bullish} bullish · ${d.counts.bearish} bearish · ${d.counts.neutral} neutral readings</div>
       <div class="box warn">A <b>count</b> of the readings below, not a forecast. Let your chart decide direction. ${measured}</div>
       <div style="margin-top:8px">${reads}</div>
       <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>`;
+  if (S.side && S.sideFor === S.symbol) planFetch(my);
 }
+
+// ---------------------------------------------------------------- Trade planner
+// The trader picks the direction from the chart; the panel sets entry, stop and
+// targets from the day's levels and says whether there is room for the trade.
+const VERDICT = { take: ['Take', 'good'], marginal: ['Marginal', 'warn'], skip: ['Skip', 'bad'] };
+function plannerHtml(d, pst) {
+  const on = (x) => S.side === x && S.sideFor === S.symbol ? ' on' : '';
+  return `<div class="card" id="planner">
+      <div class="row"><h3 style="margin:0">Plan a trade</h3><span class="spacer"></span><span class="sub">direction from your chart</span></div>
+      <div class="line" style="margin-top:8px">
+        <button class="side buy${on('buy')}" data-side="buy">▲ Buy</button><button class="side sell${on('sell')}" data-side="sell">▼ Sell</button></div>
+      <div id="planout">${S.side && S.sideFor === S.symbol ? spin('Working out the plan…')
+        : '<p class="sub" style="margin:4px 0 0">Pick the direction you read on your chart. The panel sets entry, stop loss and targets from the levels above, and says whether there is room for the trade.</p>'}</div>
+      ${recordHtml(pst)}
+      ${callHtml(d, pst)}
+    </div>`;
+}
+function planHtml(p) {
+  const [vw, vc] = VERDICT[p.verdict] || [p.verdict, ''];
+  const sideW = p.side === 'buy' ? 'Buy' : 'Sell';
+  const L = (LEAN[p.lean] || [p.lean || '—'])[0].toLowerCase();
+  const agree = { agrees: `The sentiment lean (${L}) agrees with your ${sideW}.`, disagrees: `The sentiment lean (${L}) is against your ${sideW}.`, mixed: 'The sentiment lean is mixed.' }[p.lean_agrees] || '';
+  return `<div class="row" style="margin-top:10px"><span class="big ${p.side === 'buy' ? 'up' : 'down'}" style="font-size:22px">${sideW.toUpperCase()}</span>
+      <span class="pill ${vc === 'good' ? 'up' : vc === 'bad' ? 'down' : 'warn'}" style="font-size:13px">${esc(vw)}</span></div>
+    <div class="box ${vc}">${esc(p.why)}</div>
+    <div class="kv">
+      <span>Entry (now)</span><span class="v">${fnum(p.entry)}</span>
+      <span>Stop loss</span><span class="v down">${fnum(p.stop)}</span>
+      <span></span><span class="v muted" style="font-family:inherit;font-weight:400">${esc(p.stop_source)} · risk ${fnum(p.risk)} (${p.risk_pct.toFixed(2)}%)</span>
+      ${p.t1 != null ? `<span>Target 1</span><span class="v up">${fnum(p.t1)}</span>
+      <span></span><span class="v muted" style="font-family:inherit;font-weight:400">${esc(p.t1_source)} · R:R ${p.rr.toFixed(2)}</span>` : ''}
+      ${p.t2 != null ? `<span>Target 2</span><span class="v up">${fnum(p.t2)}</span>
+      <span></span><span class="v muted" style="font-family:inherit;font-weight:400">${esc(p.t2_source)} · R:R ${p.rr_t2.toFixed(2)}</span>` : ''}
+      <span>R:R after costs</span><span class="v">${p.rr_net.toFixed(2)} <span class="muted">· costs ${p.fee_r.toFixed(2)}R</span></span>
+    </div>
+    <p class="note">${esc(agree)} ${p.logged ? 'Logged: it will be scored on the candles that follow (target 1 or stop first).' : p.log_note === 'recent' ? `A ${esc(p.side)} plan for ${esc(S.symbol)} was logged in the last 15 minutes, so this one is not logged again.` : 'Not logged: plans are recorded only while the market is open.'}
+      Take = R:R 1.5+ after costs, Marginal = 1 to 1.5, Skip = under 1.</p>`;
+}
+function recordHtml(pst) {
+  const u = pst?.user;
+  if (!u?.n) return `<p class="note">No scored plans yet${pst?.pending ? ` (${pst.pending} waiting for the market)` : ''}. Plans opened while the market is open are scored: did target 1 or the stop come first?</p>`;
+  const v = pst.by_verdict || {}, vl = (k, w) => v[k]?.n ? `${w} ${fR(v[k].avg_r)} (${v[k].n})` : '';
+  return `<p class="note"><b>Your plans on ${esc(S.symbol)}:</b> ${u.n} scored · target first ${u.target} · stop first ${u.stop} · closed at session end ${u.close}
+    · average ${fR(u.avg_r)} after costs. ${[vl('take', 'Take'), vl('marginal', 'Marginal'), vl('skip', 'Skip')].filter(Boolean).join(' · ')}${u.n < 30 ? '. Under 30 plans is still noise.' : '.'}</p>`;
+}
+function callHtml(d, pst) {
+  const sc = pst?.sentiment_call || { n: 0, needed: 30 };
+  const c = d.call;
+  if (sc.shown && c && c.call !== 'hold' && c.plan) {
+    const p = c.plan;
+    return `<div class="box good"><b>Sentiment call: ${c.call.toUpperCase()}</b> · entry ${fnum(p.entry)} · stop ${fnum(p.stop)} · target ${fnum(p.t1)}<br>
+      <span class="muted">${esc(c.why)} Record: ${sc.n} trades, ${fR(sc.avg_r)} average after costs.</span></div>`;
+  }
+  if (sc.shown) return `<p class="note">Sentiment call: hold. ${esc(c?.why || '')} Record: ${sc.n} trades, ${fR(sc.avg_r)} average.</p>`;
+  return `<p class="note">The sentiment's own Buy/Sell call is being tested in the background: ${sc.n || 0} of ${sc.needed} trades scored${sc.n ? `, ${fR(sc.avg_r)} average after costs` : ''}.
+    It appears here as a call only once it has ${sc.needed} trades and a positive average.</p>`;
+}
+async function planFetch(my) {
+  const out = $('planout');
+  if (!out) return;
+  try {
+    const p = await get(`/sentiment/api/${encodeURIComponent(S.symbol)}/plan?side=${S.side}`);
+    if (!stale(my) && $('planout')) $('planout').innerHTML = planHtml(p);
+  } catch (e) { if (!stale(my) && $('planout')) $('planout').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-side]');
+  if (!b) return;
+  S.side = b.dataset.side; S.sideFor = S.symbol;
+  document.querySelectorAll('[data-side]').forEach((x) => x.classList.toggle('on', x.dataset.side === S.side));
+  $('planout').innerHTML = spin('Working out the plan…');
+  planFetch(seq);
+});
 
 // ---------------------------------------------------------------- F&O
 async function fnoView(my, first) {
