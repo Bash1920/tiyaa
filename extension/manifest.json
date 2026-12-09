@@ -2,16 +2,36 @@
   "manifest_version": 3,
   "name": "Tiyaa",
   "description": "Side panel for any chart: engine signal, market sentiment and range to trade, F&O and strategy tests, from your local Tiyaa. Read-only; never places orders.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "action": {
     "default_title": "Open Tiyaa",
-    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
-  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "side_panel": { "default_path": "panel.html" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["sidePanel", "storage", "tabs"],
-  "host_permissions": ["http://localhost:5055/*", "http://127.0.0.1:5055/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://localhost:5055/*",
+    "http://127.0.0.1:5055/*"
+  ],
   "content_scripts": [
     {
       "matches": [
@@ -25,7 +45,10 @@
         "https://finance.yahoo.com/*",
         "https://*.investing.com/*"
       ],
-      "js": ["symbols.js", "detect.js"],
+      "js": [
+        "symbols.js",
+        "detect.js"
+      ],
       "run_at": "document_idle"
     }
   ]

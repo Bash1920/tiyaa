@@ -47,7 +47,11 @@ reads the tab title), maps the symbol and interval to Tiyaa's names (`NSE:NIFTY1
 `BANKNIFTY24DECFUT` → `BANKNIFTY`, a 30m chart → 15m), and shows four tabs: **Signal** (SMC or
 Rules engine on every timeframe with entry, stop, target and its measured result),
 **Sentiment** (readings, lean, range to trade), **F&O** (PCR, OI walls, max pain, straddle,
-futures build-up) and **Test** (Lab strategies with the test summary and AI write-up). The 📌
+futures build-up) and **Test** (Lab strategies with the test summary and AI write-up). The Signal tab
+opens with the day's sentiment for the chart's instrument (lean, range to trade, where price sits) and
+a plain line on whether the signal and the sentiment agree; they are shown side by side, never combined
+into a score. The toolbar icon's badge shows the lean (▲ / ▼ / –) for each tab, even with the panel
+closed; hover it for the range to trade. The 📌
 button stops it following the chart. Read-only; it never places orders.
 
 ## API

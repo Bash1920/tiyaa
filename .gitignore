@@ -25,3 +25,4 @@ webui/venv/
 webui/lab/runs.jsonl
 webui/**/__pycache__/
 webui/sentiment/log.jsonl
+dist/

@@ -180,11 +180,14 @@ def lab_runs():
 # Readings, lean and range for any instrument, built from backend data. Each
 # request also logs a snapshot (at most every 15 min, market hours only) so the
 # lean can be scored against what price did next. Read-only otherwise.
+import threading  # noqa: E402
 import time as _time  # noqa: E402
 
 from sentiment import service as sentiment_service, tracker  # noqa: E402
 
 _sent_cache: dict = {}
+_sent_locks: dict = {}
+_sent_locks_guard = threading.Lock()
 
 
 @app.get("/sentiment/api/<path:symbol>/stats")
@@ -198,18 +201,23 @@ def sentiment_stats(symbol):
 @app.get("/sentiment/api/<path:symbol>")
 def sentiment_api(symbol):
     sym = symbol.strip().upper()
-    hit = _sent_cache.get(sym)
-    if hit and _time.time() - hit[0] < 20:
-        return jsonify(hit[1])
-    try:
-        d = sentiment_service.build(sym)
-    except requests.RequestException as e:
-        return jsonify(error=f"Tiyaa backend not reachable ({e.__class__.__name__}). Start it with: {START_HINT}"), 503
-    except Exception as e:
-        return jsonify(error=str(e)[:300]), 400
-    tracker.viewed(sym)
-    d["logged"] = tracker.record(d)
-    _sent_cache[sym] = (_time.time(), d)
+    # One build per symbol at a time: the extension's panel and its toolbar badge
+    # often ask together, and the second should wait for the first's answer.
+    with _sent_locks_guard:
+        lock = _sent_locks.setdefault(sym, threading.Lock())
+    with lock:
+        hit = _sent_cache.get(sym)
+        if hit and _time.time() - hit[0] < 20:
+            return jsonify(hit[1])
+        try:
+            d = sentiment_service.build(sym)
+        except requests.RequestException as e:
+            return jsonify(error=f"Tiyaa backend not reachable ({e.__class__.__name__}). Start it with: {START_HINT}"), 503
+        except Exception as e:
+            return jsonify(error=str(e)[:300]), 400
+        tracker.viewed(sym)
+        d["logged"] = tracker.record(d)
+        _sent_cache[sym] = (_time.time(), d)
     return jsonify(d)
 
 

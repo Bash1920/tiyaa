@@ -145,12 +145,71 @@ const stale = (my) => my !== seq;
 // ---------------------------------------------------------------- Signal
 const TFN = { '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1d' };
 async function signalView(my, first) {
-  if (first) $('out').innerHTML = spin(`Running the ${S.engine.toUpperCase()} engine on ${S.symbol}, 5m to 1d…`);
-  let d;
-  try { d = await get(`/api/signal-board/${encodeURIComponent(S.symbol)}?engine=${S.engine}`); } catch (e) { if (!stale(my)) $('out').innerHTML = errHtml(e); return; }
-  if (stale(my)) return;
+  // Signal and sentiment load side by side; each fills its own box when ready.
+  if (first) {
+    $('out').innerHTML = `<div id="sentbox" class="card">${spin(`Reading ${S.symbol} sentiment…`)}</div>
+      <div id="agree"></div><div id="sigbox">${spin(`Running the ${S.engine.toUpperCase()} engine on ${S.symbol}, 5m to 1d…`)}</div>`;
+  }
+  let sig = null, sent = null;
+  const pSig = get(`/api/signal-board/${encodeURIComponent(S.symbol)}?engine=${S.engine}`)
+    .then((d) => { sig = d; if (!stale(my)) { $('sigbox').innerHTML = signalHtml(d); agree(sig, sent); } })
+    .catch((e) => { if (!stale(my)) $('sigbox').innerHTML = errHtml(e); });
+  const pSent = get(`/sentiment/api/${encodeURIComponent(S.symbol)}`)
+    .then((d) => { sent = d; badge(d); if (!stale(my)) { $('sentbox').innerHTML = sentimentMini(d); agree(sig, sent); } })
+    .catch((e) => { if (!stale(my)) $('sentbox').innerHTML = `<div class="muted">Sentiment unavailable: ${esc(e.message)}</div>`; });
+  await Promise.all([pSig, pSent]);
+}
+
+// The compact sentiment card at the top of the Signal tab.
+function sentimentMini(d) {
+  const R = d.range, x = R.expected, p = R.play, [lw, lc] = LEAN[d.lean] || [d.lean, ''];
+  let bar = '';
+  if (x && p) {
+    const lo = Math.min(x.low, p.low, d.spot), hi = Math.max(x.high, p.high, d.spot);
+    const pos = (v) => ((v - lo) / (hi - lo) * 100).toFixed(2);
+    bar = `<div class="bar"><i class="exp" style="left:${pos(x.low)}%;width:${pos(x.high) - pos(x.low)}%"></i>
+      <i class="play" style="left:${pos(p.low)}%;width:${pos(p.high) - pos(p.low)}%"></i>
+      <i class="px" style="left:${pos(d.spot)}%"></i></div>`;
+  }
+  return `<div class="row"><h3 style="margin:0">Sentiment</h3><span class="spacer"></span><a data-goto="sentiment" style="font-size:11px">all readings →</a></div>
+    <div class="row" style="margin-top:4px"><span class="${lc}" style="font-size:20px;font-weight:800">${esc(lw)}</span>
+      <span class="sub">${d.counts.bullish}▲ ${d.counts.bearish}▼ ${d.counts.neutral}– readings</span></div>
+    ${p ? `<div class="kv" style="margin-top:6px">
+      <span>Range to trade</span><span class="v">${fnum(p.low)} – ${fnum(p.high)}</span>
+      <span>Price ${fnum(d.spot)}</span><span class="v" style="font-family:inherit">${esc(p.where)}</span>
+      ${x ? `<span>Expected day (${esc(x.source)})</span><span class="v">${fnum(x.low)} – ${fnum(x.high)}</span>` : ''}
+    </div>${bar}` : ''}
+    <p class="note">A count of readings, not a forecast. ${esc(p ? `${p.low_source} to ${p.high_source}.` : '')}</p>`;
+}
+
+// Signal next to sentiment, said plainly. Deliberately no combined score.
+function agree(sig, sent) {
+  const el = $('agree');
+  if (!el || !sig || !sent) return;
+  const f = sig.frames.find((x) => x.timeframe === S.tf);
+  if (!f || f.error) { el.innerHTML = ''; return; }
+  const p = sent.range.play, lean = sent.lean, side = f.signal;
+  const lines = [];
+  const L = (LEAN[lean] || [lean])[0].toLowerCase();
+  if (side === 'HOLD') lines.push(['muted', `No trade signal on ${f.timeframe}; sentiment ${L}.`]);
+  else {
+    const want = side === 'BUY' ? 'bullish' : 'bearish';
+    if (lean === want) lines.push(['good', `${side} signal and sentiment ${L}: they agree.`]);
+    else if (lean === 'mixed') lines.push(['warn', `${side} signal, but sentiment is mixed: no support from the readings either way.`]);
+    else lines.push(['bad', `${side} signal, but sentiment is ${L}: they disagree.`]);
+    if (p) {
+      if (side === 'BUY' && /top|above/.test(p.where)) lines.push(['warn', `Buying with price ${p.where} of the range to trade, close to ${p.high_source} at ${fnum(p.high)}.`]);
+      if (side === 'SELL' && /bottom|below/.test(p.where)) lines.push(['warn', `Selling with price ${p.where} of the range to trade, close to ${p.low_source} at ${fnum(p.low)}.`]);
+      if (side === 'BUY' && f.target > p.high) lines.push(['warn', `Target ${fnum(f.target)} is beyond the top of the range to trade (${fnum(p.high)}).`]);
+      if (side === 'SELL' && f.target < p.low) lines.push(['warn', `Target ${fnum(f.target)} is beyond the bottom of the range to trade (${fnum(p.low)}).`]);
+    }
+  }
+  el.innerHTML = `<div class="card" style="padding:10px 14px">${lines.map(([c, t]) => `<div class="box ${c === 'muted' ? '' : c}" style="margin:4px 0">${esc(t)}</div>`).join('')}
+    <p class="note" style="margin-top:6px">Signal on ${esc(f.timeframe)} beside the day's sentiment. Neither is a forecast; they are shown side by side, not combined.</p></div>`;
+}
+
+function signalHtml(d) {
   const f = d.frames.find((x) => x.timeframe === S.tf) || d.frames[0];
-  const price = d.frames.find((x) => x.last_close != null);
   let main;
   if (f.error) main = `<div class="card"><div class="err">${esc(S.tf)}: ${esc(f.error)}</div></div>`;
   else {
@@ -163,7 +222,7 @@ async function signalView(my, first) {
     const chk = f.checklist ? `<div class="box ${f.checklist.verdict === 'ok' ? 'good' : f.checklist.verdict === 'no' ? 'bad' : 'warn'}"><b>Checklist:</b> ${esc(f.checklist.headline)}${f.checklist.fee_r != null ? ` <span class="muted">· costs ${Number(f.checklist.fee_r).toFixed(2)}R</span>` : ''}</div>` : '';
     main = `<div class="card">
       <div class="row"><span class="big ${esc(f.signal)}">${esc(f.signal)}</span>
-        <span class="sub">${esc(d.canonical || d.symbol)} · ${esc(f.timeframe)}</span><span class="spacer"></span>
+        <span class="sub">${esc(S.symbol)} · ${esc(f.timeframe)}</span><span class="spacer"></span>
         <span class="pill engine">${esc(String(d.engine).toUpperCase())}</span></div>
       <p class="reason">${esc(f.reason || '')}</p>
       <div class="kv">
@@ -186,11 +245,22 @@ async function signalView(my, first) {
         <td class="n">${x.signal === 'HOLD' ? '—' : fnum(x.entry)}</td>
         <td class="n">${x.rr != null && x.signal !== 'HOLD' ? Number(x.rr).toFixed(1) : '—'}</td>
         <td class="n">${fR(x.measured?.timeframe_net_r)}</td></tr>`).join('');
-  $('out').innerHTML = `${main}<div class="card"><h3>All timeframes</h3>
+  return `${main}<div class="card"><h3>All timeframes</h3>
     <table><thead><tr><th>TF</th><th>Signal</th><th class="n">Entry</th><th class="n">R:R</th><th class="n" title="This engine's measured result per trade on that timeframe, after costs">Measured</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="note">Each timeframe stands on its own; there is no combined score. "Measured" is the engine's average result per trade after costs on that timeframe. Tap a row to switch.</p></div>`;
-  void price;
 }
+
+// Lean on the toolbar icon for the tab being viewed.
+async function badge(d) {
+  if (!HAS_TABS || !chrome.action) return;
+  const t = await activeTab();
+  if (t) chrome.runtime.sendMessage({ type: 'tiyaa-badge', tabId: t.id, data: d }).catch(() => {});
+}
+document.addEventListener('click', (e) => {
+  const g = e.target.closest('[data-goto]');
+  if (!g) return;
+  S.tab = g.dataset.goto; store.save(); syncInputs(); load();
+});
 document.addEventListener('click', (e) => {
   const r = e.target.closest('tr[data-tf]');
   if (!r) return;
@@ -230,7 +300,7 @@ async function sentimentView(my, first) {
   }).join('');
   $('out').innerHTML = `<div class="card">
       <div class="row"><span class="big ${lc}" style="font-size:24px">${esc(lw)}</span><span class="spacer"></span><span class="sub">${esc(sess)}</span></div>
-      <div class="sub">${d.counts.bullish} bullish · ${d.counts.bearish} bearish · ${d.counts.neutral} neutral readings · ${esc(d.canonical || d.symbol)} ${fnum(d.spot)}${R.prev_close ? ` <span class="${d.spot >= R.prev_close ? 'up' : 'down'}">${fpct((d.spot / R.prev_close - 1) * 100)}</span>` : ''}</div>
+      <div class="sub">${d.counts.bullish} bullish · ${d.counts.bearish} bearish · ${d.counts.neutral} neutral readings · ${esc(S.symbol)} ${fnum(d.spot)}${R.prev_close ? ` <span class="${d.spot >= R.prev_close ? 'up' : 'down'}">${fpct((d.spot / R.prev_close - 1) * 100)}</span>` : ''}</div>
       <div class="box warn">The lean is a <b>count</b> of the readings below, not a forecast. ${measured}</div></div>
     <div class="card"><h3>Range to trade</h3>
       ${p ? `<div style="font:700 20px var(--mono)">${fnum(p.low)} – ${fnum(p.high)}</div>
