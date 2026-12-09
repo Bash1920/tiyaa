@@ -21,11 +21,13 @@ const router = express.Router();
 // 4h->1D, 1d->1W); weekly has none, so it is not on the board.
 const FRAMES = ['5m', '15m', '1h', '4h', '1d'];
 const BARS = 300;
-const ENGINE = 'smc';
+// SMC by default; ?engine=rules also works. The LLM engine is left out: five
+// Groq calls per refresh would burn the free quota in minutes.
+const ENGINES = ['smc', 'rules'];
 const cache = new Map();
 const CACHE_MS = 30_000;
 
-async function frame(symbol, tf) {
+async function frame(symbol, tf, ENGINE) {
   try {
     const { candles, source } = await marketData.fetchCandlesWithSource(symbol, tf, BARS);
     if (candles.length < 20) return { timeframe: tf, error: `only ${candles.length} candles` };
@@ -70,9 +72,12 @@ async function frame(symbol, tf) {
 router.get('/:symbol', async (req, res) => {
   const raw = String(req.params.symbol || '').trim().toUpperCase();
   if (!raw) return res.status(400).json({ error: 'symbol is required' });
-  const hit = cache.get(raw);
+  const ENGINE = String(req.query.engine || 'smc').toLowerCase();
+  if (!ENGINES.includes(ENGINE)) return res.status(400).json({ error: `engine must be one of ${ENGINES.join(', ')}` });
+  const key = `${raw}|${ENGINE}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return res.json(hit.data);
-  const frames = await Promise.all(FRAMES.map((tf) => frame(raw, tf)));
+  const frames = await Promise.all(FRAMES.map((tf) => frame(raw, tf, ENGINE)));
   const data = {
     symbol: raw,
     canonical: marketData.canonicalSymbol(raw),
@@ -81,7 +86,7 @@ router.get('/:symbol', async (req, res) => {
     frames,
     timestamp: new Date().toISOString(),
   };
-  cache.set(raw, { at: Date.now(), data });
+  cache.set(key, { at: Date.now(), data });
   res.json(data);
 });
 

@@ -34,14 +34,21 @@ cd backend
 npm install
 npm start          # http://localhost:3000 — open it for a live demo UI
 
-# 2. Extension
+# 2. Web UI (the extension reads everything through it)
+cd webui && venv/bin/python app.py   # http://localhost:5055
+
+# 3. Extension
 #    chrome://extensions → enable Developer mode → Load unpacked → select extension/
 ```
 
-Then visit a supported site (TradingView, Yahoo Finance, Google Finance,
-Investing.com, StockCharts) — a floating signal panel appears, auto-detects the
-symbol, and refreshes every 30s. Or use the toolbar popup to analyze any symbol
-manually (`AAPL`, `BTC-USD`, `GC=F`, `^NSEI`, …).
+Click the Tiyaa icon to open the **side panel**. It follows the chart in the active tab
+(TradingView, Kite, Groww, Upstox, Dhan, Binance, Delta, Yahoo, Investing; on other sites it
+reads the tab title), maps the symbol and interval to Tiyaa's names (`NSE:NIFTY1!` → `NIFTY`,
+`BANKNIFTY24DECFUT` → `BANKNIFTY`, a 30m chart → 15m), and shows four tabs: **Signal** (SMC or
+Rules engine on every timeframe with entry, stop, target and its measured result),
+**Sentiment** (readings, lean, range to trade), **F&O** (PCR, OI walls, max pain, straddle,
+futures build-up) and **Test** (Lab strategies with the test summary and AI write-up). The 📌
+button stops it following the chart. Read-only; it never places orders.
 
 ## API
 
@@ -147,7 +154,7 @@ ml/                 Python engine (venv/ inside)
   analyze_chart.py  stdin JSON → signal JSON
   indicators.py     SMA/EMA/RSI/MACD/Bollinger/ATR/OBV
   patterns.py       candlestick patterns + support/resistance
-extension/          Manifest V3: contentScript overlay, popup, options, background
+extension/          Manifest V3 side panel (panel.*), chart detection (detect.js, symbols.js)
 ```
 
 ## Screenshot mode (AI vision)

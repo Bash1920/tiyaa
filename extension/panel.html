@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Tiyaa</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="gem">◆</span> Tiyaa <span class="spacer"></span><span id="conn" class="dot" title="Tiyaa web UI"></span></div>
+    <form id="f" class="line">
+      <input id="sym" placeholder="Symbol: NIFTY, NSE:RELIANCE, BTCUSD…" autocomplete="off" spellcheck="false">
+      <button id="pin" type="button" class="icon" title="Pin this symbol: stop following the chart">📌</button>
+      <button class="primary">Analyze</button>
+    </form>
+    <div class="line">
+      <select id="tf" title="Timeframe">
+        <option value="5m">5m</option><option value="15m" selected>15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option>
+      </select>
+      <select id="engine" title="Signal engine">
+        <option value="smc">SMC engine</option><option value="rules">Rules engine</option>
+      </select>
+    </div>
+    <div id="detected" class="detected"></div>
+    <nav id="tabs">
+      <a data-tab="signal" class="on">Signal</a><a data-tab="sentiment">Sentiment</a><a data-tab="fno">F&amp;O</a><a data-tab="test">Test</a>
+    </nav>
+  </header>
+  <main id="out"></main>
+  <footer>Read-only: never places orders · data from your Tiyaa at localhost:5055 · <a id="open" href="#" target="_blank">open in Tiyaa ↗</a></footer>
+  <script src="symbols.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>
