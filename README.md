@@ -83,7 +83,8 @@ stop and target counts as the loss, costs per market (crypto 0.10%, forex 0.02%,
 override in the page). Every run is checked on the most recent 30% of the history and against a coin
 flip with the same exits, and logged to `webui/lab/runs.jsonl`. Strategies are Python files in
 `webui/lab/strategies/`: copy `_template.py`, edit `signals()`, press **Reload strategies**. Included:
-Donchian breakout, EMA trend, RSI-2 pullback, Bollinger re-entry, London breakout. Each test has a
+Donchian breakout, EMA trend, RSI-2 pullback, Bollinger re-entry, London breakout, NSE opening-range
+breakout (tested 9 Dec 2026 and not shown to work; see DEVELOPMENT.md). Each test has a
 **test summary** (`webui/lab/summary.py`); **AI write-up** rewords it with Groq if `GROQ_API_KEY` is in
 `backend/.env`, flagging any number not in the test.
 

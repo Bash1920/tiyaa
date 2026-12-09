@@ -31,6 +31,20 @@ Replayed on the last 60 days (`webui/sentiment/confirm.py`, 300-680 moments per 
 - **Planner plans** averaged below zero after costs in most R:R bands; far targets (R:R 2.5+) were
   rarely reached. Plans the lean agreed with did not do better than plans it opposed.
 
+**NSE opening-range breakout tested as a signal (9 Dec 2026)**, `webui/lab/strategies/nse_opening_range.py`:
+first close outside the opening range, enter next open, stop at the range's far side or middle, no
+target / 1R / 2R, out by 15:15 IST, 0.05% costs. Six variants fixed in advance; the best picked on the
+first 70% of days and judged only on the last 30%.
+- NIFTY, 15-min range, 60 days of 15m bars: picked variant (stop at middle, no target) +0.46R on the
+  first 39 trades, **+0.02R on the last 18** (95% range -0.59 to +0.72). Not shown to work.
+- NIFTY, first-hour range, 2 years of 1h bars: every variant positive on the first 70% (254 trades,
+  up to +0.17R) and **negative on the last 30%** (115 trades, -0.03 to -0.07R).
+- Same rule elsewhere: BANKNIFTY loses on both; SENSEX 1h positive then negative; SENSEX 15m positive in
+  both halves (+0.36R / +0.16R) but on 39 + 18 trades, the same market as NIFTY, so not independent.
+- Verdict: the reading's 63.5% next-hour hit rate does not survive stops and costs as a trade. Not wired
+  into the panel. Kept in the Lab so it can be re-run as data grows. The 15-min-range version needs more
+  than the 60 days of free 15m history to be decided.
+
 ---
 
 ## 1. What it is
