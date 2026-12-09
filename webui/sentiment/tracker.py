@@ -46,14 +46,15 @@ def _records():
 
 
 def market_open(snap_or_symbol) -> bool:
-    """Is this instrument's market open now? (Exchange holidays are not known here.)"""
+    """Is this instrument's market open now? NSE and MCX holidays are read from the data
+    (service.traded_today)."""
     s = snap_or_symbol if isinstance(snap_or_symbol, dict) else None
     now = datetime.now(IST)
     if s and s.get("indian"):
         return service.nse_session_state(now) == "open"
     if s and s.get("mcx"):
         m = now.hour * 60 + now.minute
-        return now.weekday() < 5 and 9 * 60 <= m < 23 * 60 + 30
+        return now.weekday() < 5 and 9 * 60 <= m < 23 * 60 + 30 and service.traded_today("mcx", now)
     if s and weekend_market(s.get("resolved")):
         # Forex, spot gold and US futures: Sunday 22:00 to Friday 22:00 UTC. (PAX Gold,
         # read for XAUUSD, trades through the weekend; spot gold does not.)

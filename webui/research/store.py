@@ -6,6 +6,8 @@ Free sources, checked 9 Dec 2026:
     Binance futures funding  BTCUSDT, ETHUSDT every 8h since 2019-2020
     data.binance.vision      BTCUSDT open interest and long/short ratios, 5-minute,
                              since Sept 2020 (one file per day)
+    Upstox v3 candles        NIFTY, BANKNIFTY, SENSEX 15-minute bars since Jan 2022
+                             (free, no login; 28 days per request)
 
 Downloaded once, then topped up: each update only fetches what is newer than
 the last stored bar. Files: webui/research/data/<NAME>.pkl (git-ignored).
@@ -151,7 +153,56 @@ def update_metrics(pair, log=print, max_days=None):
     return old
 
 
+# ---------------------------------------------------------------- NSE / BSE indices (Upstox)
+UPSTOX = {"NIFTY": "NSE_INDEX|Nifty 50", "BANKNIFTY": "NSE_INDEX|Nifty Bank", "SENSEX": "BSE_INDEX|SENSEX"}
+UPSTOX_FROM = date(2022, 1, 1)
+
+
+def update_upstox(name, log=print):
+    """15-minute bars (bar open times, IST session) since Jan 2022, topped up from the last stored day."""
+    key = UPSTOX[name]
+    old = load(f"{name}_15m")
+    start = (old.index[-1].tz_convert("Asia/Kolkata").date() + timedelta(days=1)) if old is not None and len(old) else UPSTOX_FROM
+    end = date.today() - timedelta(days=1)          # completed sessions only
+    rows = []
+    a = start
+    while a <= end:
+        b = min(a + timedelta(days=27), end)
+        r = _get(f"https://api.upstox.com/v3/historical-candle/{requests.utils.quote(key, safe='')}/minutes/15/{b}/{a}")
+        r.raise_for_status()
+        rows += r.json().get("data", {}).get("candles", [])
+        a = b + timedelta(days=1)
+    if rows:
+        new = pd.DataFrame([x[:6] for x in rows], columns=["t", "open", "high", "low", "close", "volume"])
+        new.index = pd.to_datetime(new["t"]).dt.tz_convert("UTC")
+        new = new[["open", "high", "low", "close", "volume"]].astype(float)
+        df = pd.concat([old, new]) if old is not None else new
+        df = df[~df.index.duplicated(keep="last")].sort_index()
+        _save(f"{name}_15m", df)
+        log(f"[store] {name}_15m: +{len(new)} bars, {len(df)} total, {df.index[0].date()} -> {df.index[-1]}")
+        return df
+    log(f"[store] {name}_15m: nothing new")
+    return old
+
+
+def nse_frame(name, tf):
+    """NSE bars built from the stored 15m: 1h bars start 09:15, 10:15 ... (as the exchange's)."""
+    df = load(f"{name}_15m")
+    if df is None or tf == "15m":
+        return df
+    loc = df.tz_convert("Asia/Kolkata")
+    rule = {"1h": "60min", "1d": "1D"}[tf]
+    agg = loc.resample(rule, offset="15min" if tf == "1h" else None, origin="start_day").agg(
+        {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}).dropna()
+    return agg.tz_convert("UTC")
+
+
 def update_all(log=print, metrics=True):
+    for name in UPSTOX:
+        try:
+            update_upstox(name, log)
+        except Exception as e:
+            log(f"[store] {name}: {e.__class__.__name__}: {e}")
     for pair in SPOT:
         for tf in TFS:
             try:

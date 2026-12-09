@@ -57,8 +57,8 @@ const server = new McpServer(
 // 1. Multi-timeframe description ------------------------------------------
 server.registerTool('tiyaa_analyze', {
   title: 'Analyse an instrument (multi-timeframe)',
-  description: 'Trend, momentum (RSI, MACD), volatility (ATR, Bollinger), volume, support/resistance levels and '
-    + 'candlestick patterns on 15m, 1H, 1D and 1W (plus the chosen timeframe), with the 52-week range and the '
+  description: 'Trend, momentum (RSI, MACD), volatility (ATR, Bollinger), volume, and support/resistance levels '
+    + 'on 15m, 1H, 1D and 1W (plus the chosen timeframe), with the 52-week range and the '
     + 'data source. Descriptive, no buy/sell call. ' + SYMBOL_HELP,
   inputSchema: {
     symbol: z.string().describe(SYMBOL_HELP),

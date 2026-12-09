@@ -46,10 +46,14 @@ _cache: dict = {}
 def _fee(snap):
     """Round-trip cost for the instrument actually traded, not the feed it is read from."""
     resolved = str(snap.get("resolved") or "")
-    # XAUUSD is read from PAX Gold on Binance, but traded as spot gold at forex-like spreads.
-    if resolved == "PAXGUSDT" or resolved.endswith("=X"):
+    # XAUUSD is read from PAX Gold on Binance, but traded as spot gold.
+    if resolved == "PAXGUSDT":
+        return labdata.DEFAULT_FEE["gold"]
+    if resolved.endswith("=X"):
         return labdata.DEFAULT_FEE["forex"]
-    if snap.get("indian") or snap.get("mcx"):
+    if snap.get("mcx"):
+        return labdata.DEFAULT_FEE["mcx"]
+    if snap.get("indian"):
         return labdata.DEFAULT_FEE["india"]
     try:
         return labdata.DEFAULT_FEE[labdata.market(snap.get("symbol", ""))]

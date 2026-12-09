@@ -111,7 +111,7 @@ function syncInputs() {
   if ($('tf')) $('tf').value = S.tf;
   $('pin').classList.toggle('on', S.pinned);
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === S.tab));
-  $('open').href = `http://localhost:5055/${S.tab === 'sentiment' ? 'sentiment' : S.tab === 'fno' ? 'fno' : 'analyze'}?s=${encodeURIComponent(S.symbol)}&tf=${S.tf}`;
+  $('open').href = `http://localhost:5055/${S.tab === 'test' ? 'lab' : 'fno'}?s=${encodeURIComponent(S.symbol)}&tf=${S.tf}`;
 }
 $('f').onsubmit = (e) => {
   e.preventDefault();
@@ -170,7 +170,7 @@ async function sentimentView(my, first) {
   if (stale(my)) return;
   badge(d);
   const R = d.range, x = R.expected, p = R.play, [lw, lc] = LEAN[d.lean] || [d.lean, ''];
-  const sess = d.indian ? { open: 'NSE open', 'pre-open': 'NSE pre-open', closed: 'NSE closed · last session' }[d.session] || '' : d.mcx ? 'MCX' : '24h market';
+  const sess = d.indian ? { open: 'NSE open', 'pre-open': 'NSE pre-open', closed: 'NSE closed · last session', holiday: 'NSE holiday · last session' }[d.session] || '' : d.mcx ? 'MCX' : '24h market';
   const L = st?.lean;
   const measured = L?.n
     ? `On your record it matched the next hour <b>${L.hits} of ${L.n} times (${L.pct}%)</b>; 50% is a coin flip${L.n < 30 ? ', and under 30 cases is still noise' : ''}.`
@@ -222,7 +222,7 @@ async function sentimentView(my, first) {
       <div class="row"><h3 style="margin:0">Lean</h3><span class="spacer"></span><span class="${lc}" style="font-weight:800">${esc(lw)}</span></div>
       <div class="sub">${d.counts.bullish} bullish · ${d.counts.bearish} bearish · ${d.counts.neutral} neutral readings</div>
       <div class="box warn">A <b>count</b> of the readings below, not a forecast. Let your chart decide direction. ${measured}</div>
-      <div id="leanrep">${spin('Replaying the lean on the last 60 days…')}</div>
+      <div id="leanrep">${spin('Replaying the lean on past days…')}</div>
       <div style="margin-top:8px">${reads}</div>
       <p class="note">Hover a reading for how it is read. ${d.fno ? '' : 'No F&amp;O data for this instrument, so only price readings. '}Updated ${hm(d.at)}.</p></div>
     <div class="card" id="watch">${spin('Reading your morning watchlist…')}</div>`;
@@ -319,10 +319,10 @@ function planHtml(p) {
       <span></span><span class="v muted" style="font-family:inherit;font-weight:400">${esc(p.t1_source)} · R:R ${p.rr.toFixed(2)}</span>` : ''}
       ${p.t2 != null ? `<span>Target 2</span><span class="v up">${fnum(p.t2)}</span>
       <span></span><span class="v muted" style="font-family:inherit;font-weight:400">${esc(p.t2_source)} · R:R ${p.rr_t2.toFixed(2)}</span>` : ''}
-      <span>R:R after costs</span><span class="v">${p.rr_net.toFixed(2)} <span class="muted">· costs ${p.fee_r.toFixed(2)}R</span></span>
+      <span>R:R after costs</span><span class="v">${p.rr_net.toFixed(2)} <span class="muted">· costs ${p.fee_r.toFixed(2)}R (${p.fee_pct.toFixed(3)}% round trip; set your real costs in the Lab)</span></span>
     </div>
     <p class="note">${esc(agree)} ${p.logged ? 'Logged: it will be scored on the candles that follow (target 1 or stop first).' : p.log_note === 'recent' ? `A ${esc(p.side)} plan for ${esc(S.symbol)} was logged in the last 15 minutes, so this one is not logged again.` : 'Not logged: plans are recorded only while the market is open.'}
-      Take = R:R 1.5+ after costs, Marginal = 1 to 1.5, Skip = under 1. Confirmation replays the same rules on the last 60 days:
+      Take = R:R 1.5+ after costs, Marginal = 1 to 1.5, Skip = under 1. Confirmation replays the same rules on past days (years for NIFTY, BANKNIFTY, SENSEX, BTC and gold; 60 days otherwise):
       Go = similar plans beat the win rate this one needs by 2+ standard errors and made money; Weak = beat it by less; Hold = no measurable edge; Avoid = below it.</p>`;
 }
 const BAND = {
@@ -375,10 +375,12 @@ function callHtml(d, pst, rep) {
       <span class="muted">${esc(c.why)} Record: ${rec}.</span></div>`;
   }
   if (shown) return `<p class="note">Sentiment call: hold. ${esc(c?.why || '')} Record: ${rec}.</p>`;
-  const r = rc?.n ? `Replayed on the last 60 days it made ${rc.n} trades, ${fR(rc.avg_r)} average after costs, which is not enough to rely on. ` : rep ? 'It made no trades in the replayed days. ' : '';
+  const r = rc?.n ? `Replayed ${periodText(rep?.period)} it made ${rc.n} trades, ${fR(rc.avg_r)} average after costs, which is not enough to rely on. ` : rep ? 'It made no trades in the replayed days. ' : '';
   return `<p class="note">The sentiment's own Buy/Sell call (lean of 2+ and a Take plan) is hidden. ${r}It is shown only once it has 30+ trades
     with an average profit clearly above zero (2+ standard errors).${live.n ? ` Live so far: ${live.n} trades, ${fR(live.avg_r)}.` : ''}</p>`;
 }
+// "since Jan 2021 (2,169 days)" when the replay ran on the stored years, else "the last 60 days".
+const periodText = (pr) => pr?.long ? `since ${new Date(pr.from).toLocaleDateString([], { month: 'short', year: 'numeric' })} (${pr.days.toLocaleString()} days)` : 'the last 60 days';
 const RNAME = { opening_range: 'Opening range', vwap: 'Price vs VWAP', trend_15m: 'Trend, 15 min', trend_1h: 'Trend, 1 hour', trend_1d: 'Trend, daily' };
 function researchHtml(r) {
   if (!r?.ideas?.length) return '';
@@ -393,7 +395,7 @@ function leanRepHtml(rep) {
   const tag = (x) => x.z >= 2 ? 'up' : x.z <= -2 ? 'down' : 'muted';
   const rows = Object.entries(rep.readings).filter(([, x]) => x.n).map(([k, x]) =>
     `<span>${esc(RNAME[k] || k)}</span><span class="v ${tag(x)}">${x.pct}% <span class="muted">of ${x.n}</span></span>`).join('');
-  return `<div class="box ${L.z >= 2 ? 'good' : 'warn'}" style="margin-top:8px"><b>Replayed on the last 60 days</b> (${rep.moments} moments):
+  return `<div class="box ${L.z >= 2 ? 'good' : 'warn'}" style="margin-top:8px"><b>Replayed ${periodText(rep.period)}</b> (${rep.moments.toLocaleString()} moments):
       the lean matched the next hour's move <b>${L.pct}%</b> of ${L.n} times. 50% is a coin flip; only readings marked green beat it by 2+ standard errors.
       <div class="kv" style="margin-top:6px">${rows}</div>
       <span class="muted">Price readings only: option-chain readings and India VIX are not replayable yet${rep.chains

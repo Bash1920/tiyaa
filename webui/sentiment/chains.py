@@ -99,7 +99,7 @@ def status():
 def _due(now):
     """On the quarter hours of the NSE session (09:15, 09:30, ... 15:30)."""
     m = now.hour * 60 + now.minute
-    return now.weekday() < 5 and 9 * 60 + 15 <= m <= 15 * 60 + 30
+    return now.weekday() < 5 and 9 * 60 + 15 <= m <= 15 * 60 + 30 and service.traded_today("nse", now)
 
 
 def _loop():

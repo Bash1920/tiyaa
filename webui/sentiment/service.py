@@ -48,6 +48,37 @@ def is_indian(symbol: str, resolved: str | None) -> bool:
             or bool(resolved and (resolved in INDIAN_RESOLVED or resolved.endswith((".NS", ".BO")))))
 
 
+_traded = {}          # (exchange, date) -> (bool, checked at)
+
+
+def traded_today(exchange="nse", now=None) -> bool:
+    """Is the exchange trading today? Read from the data itself, so no holiday list to keep:
+    20 minutes into the session the day's first bars must exist (NIFTY for NSE, CRUDEOIL for
+    MCX). Until then, or if the check fails, a weekday counts as a trading day. A 'no' is
+    re-checked every 30 minutes (MCX opens only in the evening on some NSE holidays)."""
+    n = (now or datetime.now(IST)).astimezone(IST)
+    if n.weekday() >= 5:
+        return False
+    start = 9 * 60 + 15 if exchange == "nse" else 9 * 60
+    if n.hour * 60 + n.minute < start + 20:
+        return True
+    key = (exchange, n.date())
+    hit = _traded.get(key)
+    if hit and (hit[0] or time.time() - hit[1] < 1800):
+        return hit[0]
+    try:
+        code, md = _get(f"market-data/{'NIFTY' if exchange == 'nse' else 'CRUDEOIL'}", timeout=30, timeframe="15m", limit=5)
+        bars = md.get("data") or [] if code == 200 else []
+        if not bars:
+            return True
+        last = datetime.fromtimestamp(bars[-1]["time"] / 1000, IST).date()
+        ok = last == n.date()
+    except Exception:
+        return True
+    _traded[key] = (ok, time.time())
+    return ok
+
+
 def nse_session_state(now=None):
     n = (now or datetime.now(IST)).astimezone(IST)
     if n.weekday() >= 5:
@@ -55,6 +86,8 @@ def nse_session_state(now=None):
     m = n.hour * 60 + n.minute
     if m < 9 * 60 + 15:
         return "pre-open"
+    if not traded_today("nse", n):
+        return "holiday"
     if m < 15 * 60 + 30:
         return "open"
     return "closed"

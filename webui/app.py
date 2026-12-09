@@ -38,19 +38,23 @@ def fno():
     return render_template("fno.html", page="fno")
 
 
-@app.get("/analyze")
-def analyze():
-    return render_template("analyze.html", page="analyze")
-
-
 @app.get("/lab")
 def lab():
     return render_template("lab.html", page="lab")
 
 
-@app.get("/sentiment")
-def sentiment_page():
-    return render_template("sentiment.html", page="sentiment")
+@app.get("/api/costs")
+def costs_get():
+    """Round-trip costs used everywhere (planner, confirmation, Lab, research)."""
+    return jsonify(labdata.costs())
+
+
+@app.post("/api/costs")
+def costs_set():
+    try:
+        return jsonify(labdata.save_costs(request.get_json(force=True) or {}))
+    except (ValueError, TypeError) as e:
+        return jsonify(error=str(e)), 400
 
 
 @app.get("/api/health")
@@ -97,6 +101,7 @@ def proxy(sub):
 # strategies are files the user adds to the folder.
 from lab import explain, registry  # noqa: E402
 from lab.data import BAR  # noqa: E402
+from lab import data as labdata  # noqa: E402
 
 
 def _lab_args(j):

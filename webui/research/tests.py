@@ -26,7 +26,7 @@ from . import store
 
 OUT = Path(__file__).resolve().parent / "data" / "results.json"
 SPLIT = 0.70
-FEE = {"crypto": 0.0010, "gold": 0.0003}   # round trip: Delta taker 0.05% x2; gold spread ~0.03%
+from lab.data import DEFAULT_FEE as FEE   # one cost setting (lab.data); read when the tests run
 
 
 def _strat(name):
@@ -209,6 +209,25 @@ def for_key(key):
     return {"run_at": res["run_at"], "ideas": out}
 
 
+REPLAY_SNAPS = {
+    "BTC-USD": {"symbol": "BTCUSD", "resolved": "BTCUSDT", "indian": False, "mcx": False, "key": "BTC-USD"},
+    "XAUUSD": {"symbol": "XAUUSD", "resolved": "PAXGUSDT", "indian": False, "mcx": False, "key": "XAUUSD"},
+    "NIFTY": {"symbol": "NIFTY", "resolved": "^NSEI", "indian": True, "mcx": False, "key": "NIFTY"},
+    "BANKNIFTY": {"symbol": "BANKNIFTY", "resolved": "^NSEBANK", "indian": True, "mcx": False, "key": "BANKNIFTY"},
+    "SENSEX": {"symbol": "SENSEX", "resolved": "^BSESN", "indian": True, "mcx": False, "key": "SENSEX"},
+}
+
+
+def build_replays(log=print):
+    """The planner/confirmation replay on years of stored history, for the panel's confirmation."""
+    from sentiment import confirm
+    for key, snap in REPLAY_SNAPS.items():
+        try:
+            confirm.build_long(key, snap, log)
+        except Exception as e:
+            log(f"[confirm] {key}: {e.__class__.__name__}: {e}")
+
+
 def _loop(log=print):
     """Once a day (after 00:30 UTC, or at start-up if the last run is older than a day):
     top up the stored history, then re-run every test."""
@@ -223,6 +242,7 @@ def _loop(log=print):
             if due:
                 store.update_all(log=log)
                 run_all(log=lambda *a: None)
+                build_replays(log)
                 log(f"[research] re-tested BTC and gold on {now:%Y-%m-%d}")
         except Exception as e:
             log(f"[research] {e.__class__.__name__}: {e}")

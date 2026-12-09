@@ -19,10 +19,22 @@ Claude (MCP) ──────────────────────�
 
 ```bash
 cd ~/"Tiyaa MCP"/backend && npm install            # once
-cd ~/"Tiyaa MCP"/backend && npm start              # http://localhost:3000
 cd ~/"Tiyaa MCP"/webui && python3.12 -m venv venv && venv/bin/pip install -r requirements.txt   # once
-cd ~/"Tiyaa MCP"/webui && venv/bin/python app.py   # http://localhost:5055
+cd ~/"Tiyaa MCP" && ./start.sh                     # both servers in the background, logs in logs/
+cd ~/"Tiyaa MCP" && ./start.sh status              # what is running
+cd ~/"Tiyaa MCP" && ./stop.sh                      # stop both
+cd ~/"Tiyaa MCP" && scripts/autostart.sh install   # optional: start at every login (uninstall to remove)
+cd ~/"Tiyaa MCP"/webui && PYTHONPATH=. venv/bin/python -m unittest discover -s tests   # tests
 ```
+
+`start.sh` also keeps the Mac from idle-sleeping while the web UI runs (a closed lid still sleeps it):
+the web UI saves option chains in market hours and re-tests once a day, and missed days are lost.
+The servers can still be run by hand: `backend && npm start`, `webui && venv/bin/python app.py`.
+
+**Costs** (fees + spread + slippage, round trip) are one setting for the whole system, by market
+(crypto, forex, spot gold, NSE/BSE, MCX): set your real ones at the top of the Strategy Lab page
+(saved to `webui/costs.json`, git-ignored). **Exchange holidays** are read from the data: 20 minutes
+into the session the day's first NIFTY (or CRUDEOIL) bars must exist, so no holiday list is kept.
 
 Extension: `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` (or the copy in
 `dist/tiyaa-extension`). `TIYAA_URL` (default `http://localhost:3000`) and `TIYAA_UI_PORT` (default
@@ -76,9 +88,12 @@ in the extension). Routes: `/sentiment/api/<symbol>/trend`, `/sentiment/api/watc
 Before 09:15 IST the Indian rows use the last completed session; GIFT Nifty and overnight cues are not
 included. MCX daily history is about 80 bars, so MCX has no weekly row.
 
-**Long-history research for BTC and gold** (`webui/research/`): `store.py` keeps free Binance history on
-disk (BTC and ETH since 2017, gold via PAX Gold since 2020, on 15m/1h/4h/1d; BTC and ETH funding rates;
-BTC open interest and long/short ratios since Sept 2020) and tops it up. `tests.py` re-runs fixed ideas
+**Long-history research** (`webui/research/`): `store.py` keeps free history on disk and tops it up:
+Binance BTC and ETH since 2017, gold via PAX Gold since 2020 (15m/1h/4h/1d), BTC and ETH funding rates,
+BTC open interest and long/short ratios since Sept 2020, and Upstox NIFTY, BANKNIFTY and SENSEX
+15-minute bars since Jan 2022 (the Lab uses these for those indices: years instead of 60 days).
+The panel's confirmation and lean replay use years for BTC, gold, NIFTY, BANKNIFTY and SENSEX
+(rebuilt daily) and the last 60 days for everything else. `tests.py` re-runs fixed ideas
 on it: each idea's variants are fixed in advance, the best is chosen on the earlier 70% of the time and
 judged only on the later 30%, against 300 coin flips, and re-checked on a second market (ETH; Yahoo gold
 futures). While the web UI runs it updates the data and re-tests once a day. Results:
@@ -94,8 +109,9 @@ stop first (a candle touching both counts as the stop), else marked to the sessi
 ## Web UI pages
 
 `http://localhost:5055`: **India Live** (index quotes, opening OI brief), **F&O** (futures, option
-chain, OI chart), **Sentiment**, **Analyze** (any instrument across timeframes, levels, strategy tests)
-and **Strategy Lab**.
+chain, OI chart) and **Strategy Lab** (with the costs setting). Sentiment, the planner, the trend map
+and the watchlist are in the side panel. (The Analyze page, its unmeasured candlestick patterns and the
+web Sentiment page were removed on 9 Dec 2026: the panel and the trend map cover them.)
 
 ### Strategy Lab
 
@@ -147,8 +163,10 @@ The backend must be running for the tools to answer.
 
 ```
 backend/        Express API: routes/, services/ (marketData, fno, groww, upstox, db), mcp/
-ml/             Python read used by /insight: insight.py, indicators.py, patterns.py
-webui/          Flask UI: sentiment/ (service, plan, confirm, tracker), lab/, templates/, static/
+ml/             Python read used by /insight: insight.py, indicators.py, patterns.py (levels)
+webui/          Flask UI: sentiment/ (service, plan, confirm, tracker, trend, chains), lab/,
+                research/ (store, tests), tests/, templates/, static/
+start.sh stop.sh scripts/autostart.sh   run it
 extension/      Chrome side panel (Manifest V3)
 dist/           packaged extension (git-ignored)
 ```

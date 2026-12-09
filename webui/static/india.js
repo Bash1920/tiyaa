@@ -7,7 +7,7 @@ const BRIEFS = ['NIFTY', 'BANKNIFTY', 'SENSEX', 'FINNIFTY'];
 
 $('caveat').textContent = BRIEF_CAVEAT;
 $('quotes').innerHTML = INDICES.map(([s, n]) => `<div class="card q" id="q-${s}">
-  <div class="name"><span>${esc(n)}</span><a href="/analyze?s=${s}" class="muted" style="font-size:12px">analyze →</a></div>
+  <div class="name"><span>${esc(n)}</span><a href="/fno?s=${s}" class="muted" style="font-size:12px">F&amp;O →</a></div>
   <div class="px muted">…</div></div>`).join('');
 $('briefs').innerHTML = BRIEFS.map((s) => `<div class="card" id="b-${s}">
   <div class="row"><h2 style="margin:0">${s}</h2><span class="spacer"></span><a href="/fno?s=${s}" style="font-size:12px">option chain →</a></div>

@@ -8,7 +8,9 @@ backend (Groww/Upstox), which caps a request at 1000 bars.
 Every frame: UTC DatetimeIndex, float columns open/high/low/close/volume,
 completed bars only.
 """
+import json
 import re
+from pathlib import Path
 import time
 
 import pandas as pd
@@ -44,21 +46,60 @@ def classify(symbol: str):
     return "yahoo", s
 
 
-# Round-trip cost (fees + spread + slippage) as a fraction of price, by market.
-# Tiyaa's engine measurements used 0.10% everywhere; that is about right for
-# crypto taker fees but several times what a forex trade costs, where tight
-# stops make the fee look enormous in R. The Lab lets you override it.
-DEFAULT_FEE = {"crypto": 0.0010, "forex": 0.0002, "india": 0.0005, "other": 0.0005}
+# Round-trip cost (fees + spread + slippage) as a fraction of price, by market: ONE
+# setting used by the planner, the confirmation, the Lab and the research tests.
+# Defaults are estimates; set your broker's real figures on the Lab page (saved to
+# webui/costs.json, git-ignored) or with POST /api/costs.
+COSTS_FILE = Path(__file__).resolve().parent.parent / "costs.json"
+FEE_DEFAULTS = {"crypto": 0.0010, "forex": 0.0002, "gold": 0.0003, "india": 0.0005, "mcx": 0.0005, "other": 0.0005}
+FEE_LABELS = {"crypto": "Crypto (Delta, Binance)", "forex": "Forex", "gold": "Spot gold (XAUUSD)",
+              "india": "NSE / BSE", "mcx": "MCX commodities", "other": "Other"}
+DEFAULT_FEE = dict(FEE_DEFAULTS)          # updated in place, so every importer sees changes
+
+
+def _load_costs():
+    try:
+        saved = json.loads(COSTS_FILE.read_text())
+        DEFAULT_FEE.update({k: float(v) for k, v in saved.items() if k in FEE_DEFAULTS and 0 <= float(v) < 0.05})
+    except (OSError, ValueError):
+        pass
+
+
+def costs() -> dict:
+    return {k: {"fraction": DEFAULT_FEE[k], "pct": round(DEFAULT_FEE[k] * 100, 4), "label": FEE_LABELS[k],
+                "default_pct": FEE_DEFAULTS[k] * 100, "custom": DEFAULT_FEE[k] != FEE_DEFAULTS[k]} for k in FEE_DEFAULTS}
+
+
+def save_costs(pcts: dict) -> dict:
+    """pcts: {market: percent round trip}. Values outside 0-5% are refused."""
+    new = {}
+    for k, v in pcts.items():
+        if k not in FEE_DEFAULTS:
+            raise ValueError(f"unknown market {k}")
+        f = float(v) / 100
+        if not 0 <= f < 0.05:
+            raise ValueError(f"{k}: {v}% is outside 0-5%")
+        new[k] = f
+    DEFAULT_FEE.update(new)
+    COSTS_FILE.write_text(json.dumps({k: DEFAULT_FEE[k] for k in FEE_DEFAULTS}, indent=1))
+    return costs()
+
+
+_load_costs()
 
 
 def market(symbol: str) -> str:
     kind, feed = classify(symbol)
+    if feed == "PAXGUSDT":
+        return "gold"                      # read from PAX Gold, traded as spot gold
     if kind == "binance":
         return "crypto"
     if feed.endswith("=X"):
         return "forex"
     if kind == "backend":
-        return "india"
+        s = symbol.strip().upper()
+        base = s.split(":")[-1].replace(".MCX", "").rstrip("!").rstrip("0123456789")
+        return "mcx" if s.startswith("MCX:") or s.endswith(".MCX") or base in MCX else "india"
     return "other"
 
 
@@ -115,11 +156,23 @@ def _backend(symbol: str, tf: str, bars: int) -> pd.DataFrame:
     return df[["open", "high", "low", "close", "volume"]].astype(float), j.get("source")
 
 
+def _stored_nse(symbol, tf):
+    """NIFTY / BANKNIFTY / SENSEX from the research store (Upstox 15m since 2022), if downloaded."""
+    name = symbol.strip().upper().split(":")[-1]
+    if tf not in ("15m", "1h", "1d"):
+        return None
+    try:
+        from research import store
+        return store.nse_frame(name, tf) if name in store.UPSTOX else None
+    except Exception:
+        return None
+
+
 def load(symbol: str, tf: str, bars: int):
     """-> (DataFrame, info dict). Cached for 10 minutes."""
     if tf not in BAR:
         raise ValueError(f"timeframe must be one of {', '.join(BAR)}")
-    bars = max(200, min(int(bars), 20000))
+    bars = max(200, min(int(bars), 40000))
     key = (symbol.upper(), tf, bars)
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < CACHE_S:
@@ -134,6 +187,10 @@ def load(symbol: str, tf: str, bars: int):
             df, src = _backend(symbol, tf, bars)
     else:
         df, src = _backend(symbol, tf, bars)
+        long = _stored_nse(symbol, tf)
+        if long is not None and len(long) > len(df):   # 5 years of NSE index bars (research store)
+            df = pd.concat([long, df[df.index > long.index[-1]]]).iloc[-bars:]
+            src = f"upstox history + {src}"
     if len(df) < 100:
         raise ValueError(f"only {len(df)} bars available for {symbol} {tf}")
     info = {"symbol": symbol.upper(), "feed_symbol": feed, "source": src, "timeframe": tf, "bars": len(df),

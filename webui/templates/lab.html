@@ -12,6 +12,11 @@
   stop and target counts as the loss, costs included, and every result is checked against the recent 30% of the
   history and a coin flip with the same entries and exits.</p>
 
+<div class="card" id="costs"><div class="row"><h3 style="margin:0">Costs per trade (round trip: fees + spread + slippage)</h3>
+  <span class="spacer"></span><span class="note">Used by the side panel's planner and confirmation, this Lab, and the daily BTC and gold tests.</span></div>
+  <div id="costrows" class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px"></div>
+  <div class="row" style="margin-top:8px"><button id="costsave">Save costs</button><span id="costmsg" class="note"></span></div></div>
+
 <!-- ---------------- test one ---------------- -->
 <section id="tab-test">
   <div class="card">

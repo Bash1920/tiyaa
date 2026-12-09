@@ -24,7 +24,7 @@ async function loadSentimentStrip(el, sym) {
     <span class="muted">${d.counts.bullish}▲ ${d.counts.bearish}▼ ${d.counts.neutral}–</span>
     ${p ? `<span>· Range to trade <b class="mono">${fnum(p.low)}–${fnum(p.high)}</b> <span class="muted">(${esc(p.low_source)} to ${esc(p.high_source)}; price ${esc(p.where)})</span></span>` : ''}
     ${x ? `<span>· Expected day <span class="mono">${fnum(x.low)}–${fnum(x.high)}</span> <span class="muted">(${esc(x.source)})</span></span>` : ''}
-    <span class="spacer"></span><a href="/sentiment?s=${encodeURIComponent(sym)}">full view →</a></div>`;
+    <span class="spacer"></span><span class="muted">full view in the Tiyaa side panel</span></div>`;
 }
 
 // ---------------- the Sentiment page ----------------

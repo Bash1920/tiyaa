@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from indicators import add_all, sma, ema
-from patterns import detect_candlestick_patterns, find_support_resistance
+from patterns import find_support_resistance
 
 
 def build_dataframe(raw: list) -> pd.DataFrame:
@@ -149,11 +149,6 @@ def analyse_frame(raw: list, tf: str, chart: bool):
     resistances = sorted([l for l in levels if l["price"] >= close], key=lambda l: l["price"])
 
     n = len(df)
-    recent = [p for p in detect_candlestick_patterns(df) if p["index"] >= n - 3]
-    for p in recent:
-        p["bars_ago"] = int(n - 1 - p.pop("index"))
-        p.pop("confidence", None)
-
     out = {
         "timeframe": tf,
         "bars": int(n),
@@ -193,7 +188,6 @@ def analyse_frame(raw: list, tf: str, chart: bool):
             "available": bool(vol.tail(20).sum() > 0),
         },
         "levels": {"support": supports, "resistance": resistances},
-        "patterns": recent,
     }
 
     if chart:

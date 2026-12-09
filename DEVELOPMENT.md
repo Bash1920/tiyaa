@@ -31,6 +31,19 @@ Replayed on the last 60 days (`webui/sentiment/confirm.py`, 300-680 moments per 
 - **Planner plans** averaged below zero after costs in most R:R bands; far targets (R:R 2.5+) were
   rarely reached. Plans the lean agreed with did not do better than plans it opposed.
 
+**Blockers cleared (9 Dec 2026)**: one start script with keep-awake and an optional login item;
+holidays read from the data; costs as one saved setting by market (gold and MCX now separate; the Lab
+used to charge XAUUSD the crypto 0.10%); NSE index history from Upstox since Jan 2022; the replay made
+fast enough for years (pivot search bounded, plan scoring on a 100-bar slice) and stored daily; 18 unit
+tests (`webui/tests`). Removed: the Analyze page, candlestick patterns (never measured), the web
+Sentiment page. Findings on the longer replays:
+- NIFTY, 1,223 days: the lean matched the next hour 53.6% of 3,533 times (z 4.3); opening range 54.0%
+  (z 4.9), 15m trend 53.7% (z 4.6). Real but small: the planner's plans still lose about -0.19R after
+  costs whether the lean agrees or not, and the opening-range breakout loses on 3 years of 15m (754
+  trades, about -0.1R).
+- BTC and gold, since 2021: the lean was right only 46.6% and 46.1% (z -9), i.e. reliably WRONG over the
+  next hour: price tends to reverse what the readings show. A lead for mean-reversion tests, not a signal.
+
 **BTC and gold tested on years of history (9 Dec 2026)**, `webui/research/tests.py`. Chosen on the
 earlier 70%, judged on the later 30% (from Feb 2024 for BTC), costs 0.10% crypto, 0.03% gold:
 - BTC trend-following (EMA 20/50, 50/200 and Donchian 20/55, on 4h and daily): 7 of 8 variants made money

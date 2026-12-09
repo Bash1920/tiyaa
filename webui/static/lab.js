@@ -246,3 +246,19 @@ loadStrategies().then(() => {
     $('run').click();
   }
 });
+
+// ---------------------------------------------------------------- costs (one setting for the whole system)
+async function loadCosts() {
+  const c = await fetch('/api/costs').then((r) => r.json());
+  document.getElementById('costrows').innerHTML = Object.entries(c).map(([k, v]) => `<label class="note" style="display:flex;flex-direction:column;gap:2px">
+      ${v.label}<span><input data-cost="${k}" value="${v.pct}" style="width:80px"> %${v.custom ? '' : ' <span class="muted">(default)</span>'}</span></label>`).join('');
+}
+document.getElementById('costsave').onclick = async () => {
+  const body = {};
+  document.querySelectorAll('[data-cost]').forEach((i) => { body[i.dataset.cost] = +i.value; });
+  const r = await fetch('/api/costs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  document.getElementById('costmsg').textContent = r.ok ? 'Saved. New plans and tests use these.' : (d.error || 'Not saved');
+  if (r.ok) loadCosts();
+};
+loadCosts();
