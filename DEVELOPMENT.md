@@ -31,6 +31,21 @@ Replayed on the last 60 days (`webui/sentiment/confirm.py`, 300-680 moments per 
 - **Planner plans** averaged below zero after costs in most R:R bands; far targets (R:R 2.5+) were
   rarely reached. Plans the lean agreed with did not do better than plans it opposed.
 
+**BTC and gold tested on years of history (9 Dec 2026)**, `webui/research/tests.py`. Chosen on the
+earlier 70%, judged on the later 30% (from Feb 2024 for BTC), costs 0.10% crypto, 0.03% gold:
+- BTC trend-following (EMA 20/50, 50/200 and Donchian 20/55, on 4h and daily): 7 of 8 variants made money
+  in both periods (later 30%: about +0.18 to +0.20R a trade on 4h). But no variant cleared the bar: the
+  picked one (EMA 50/200 4h) did +0.19R over 33 trades, likely range -0.35 to +0.87, and coin flips with
+  the same trailing exits did as well 6% of the time. Donchian 20 4h: +0.20R over 175, range -0.13 to
+  +0.57, coin flips 6%. On ETH smaller (+0.06 to +0.15R) and coin flips 34-46%. Closest to a real edge;
+  not proven. Win rate is only 27-37%, so long losing runs (max drawdown 11-20R) are normal.
+- BTC funding-rate extremes (90th/97th percentile, contrarian or follow, 6 or 18 bars): every variant
+  negative on the later 30%. No edge.
+- Gold London (07:00 UTC) and New York (13:30 UTC) opening-range breakouts on 15m: negative in the
+  earlier period, about zero later (380-464 trades). No edge.
+- Gold trend (4h, daily): the picked variant +0.21R over 44 trades, range -0.37 to +1.04, coin flips 35%.
+  Too few trades; not proven.
+
 **NSE opening-range breakout tested as a signal (9 Dec 2026)**, `webui/lab/strategies/nse_opening_range.py`:
 first close outside the opening range, enter next open, stop at the range's far side or middle, no
 target / 1R / 2R, out by 15:15 IST, 0.05% costs. Six variants fixed in advance; the best picked on the

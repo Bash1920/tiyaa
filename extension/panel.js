@@ -321,6 +321,13 @@ function callHtml(d, pst, rep) {
     with an average profit clearly above zero (2+ standard errors).${live.n ? ` Live so far: ${live.n} trades, ${fR(live.avg_r)}.` : ''}</p>`;
 }
 const RNAME = { opening_range: 'Opening range', vwap: 'Price vs VWAP', trend_15m: 'Trend, 15 min', trend_1h: 'Trend, 1 hour', trend_1d: 'Trend, daily' };
+function researchHtml(r) {
+  if (!r?.ideas?.length) return '';
+  const rows = r.ideas.map((i) => `<div class="row"><span>${esc(i.name)}</span><span class="v ${i.verdict.startsWith('passes') ? 'up' : 'muted'}">${esc(i.text)}${i.n
+    ? ` <span class="muted">(${i.avg_r >= 0 ? '+' : ''}${Number(i.avg_r).toFixed(2)}R over ${i.n} trades since ${esc(i.since)})</span>` : ''}</span></div>`).join('');
+  return `<div style="margin-top:8px"><b>Tested on years of history</b> <span class="muted">(re-run daily, last ${esc(r.run_at.slice(0, 10))})</span>${rows}</div>`;
+}
+
 function leanRepHtml(rep) {
   const L = rep.lean;
   if (!L?.n) return '<p class="note">Not enough history to replay the lean.</p>';
@@ -331,7 +338,7 @@ function leanRepHtml(rep) {
       the lean matched the next hour's move <b>${L.pct}%</b> of ${L.n} times. 50% is a coin flip; only readings marked green beat it by 2+ standard errors.
       <div class="kv" style="margin-top:6px">${rows}</div>
       <span class="muted">Price readings only: option-chain readings and India VIX are not replayable yet${rep.chains
-        ? `; their history is being saved (${rep.chains.days} trading day${rep.chains.days === 1 ? '' : 's'} so far${rep.chains.first ? `, since ${esc(rep.chains.first)}` : ''}; about 20-30 are needed)` : ''}.</span></div>`;
+        ? `; their history is being saved (${rep.chains.days} trading day${rep.chains.days === 1 ? '' : 's'} so far${rep.chains.first ? `, since ${esc(rep.chains.first)}` : ''}; about 20-30 are needed)` : ''}.</span>${researchHtml(rep.research)}</div>`;
 }
 async function repFetch(my, d, pst) {
   try {

@@ -28,3 +28,4 @@ webui/sentiment/log.jsonl
 dist/
 webui/sentiment/plans.jsonl
 webui/sentiment/chains/
+webui/research/data/

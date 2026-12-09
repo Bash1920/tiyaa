@@ -183,6 +183,7 @@ def lab_runs():
 import threading  # noqa: E402
 import time as _time  # noqa: E402
 
+from research import tests as research_tests
 from sentiment import chains as sentiment_chains, confirm as sentiment_confirm, plan as sentiment_plan, service as sentiment_service, tracker  # noqa: E402
 
 _sent_cache: dict = {}
@@ -264,6 +265,12 @@ def sentiment_confirm_api(symbol):
     return _snapshot_response(symbol, lambda d: sentiment_confirm.confirm(d, sentiment_plan.make(d, side)))
 
 
+@app.get("/research/api/results")
+def research_results():
+    """The long-history BTC and gold tests, re-run daily."""
+    return jsonify(research_tests.results() or {"error": "not run yet"})
+
+
 @app.get("/sentiment/api/chains/status")
 def sentiment_chains_status():
     """How much option-chain history has been saved for later replay."""
@@ -293,5 +300,6 @@ def sentiment_api(symbol):
 if __name__ == "__main__":
     tracker.start_background()
     sentiment_chains.start_background()
+    research_tests.start_background()
     # Local only: bound to 127.0.0.1, no debugger exposed.
     app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)

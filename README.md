@@ -64,6 +64,15 @@ about 0.2 MB a day each (`webui/sentiment/chains.py`). Past chains are not avail
 so this is what will let the option-chain readings be replayed and tested after 20-30 trading days.
 `/sentiment/api/chains/status` shows how much is saved. Keep the web UI running in market hours.
 
+**Long-history research for BTC and gold** (`webui/research/`): `store.py` keeps free Binance history on
+disk (BTC and ETH since 2017, gold via PAX Gold since 2020, on 15m/1h/4h/1d; BTC and ETH funding rates;
+BTC open interest and long/short ratios since Sept 2020) and tops it up. `tests.py` re-runs fixed ideas
+on it: each idea's variants are fixed in advance, the best is chosen on the earlier 70% of the time and
+judged only on the later 30%, against 300 coin flips, and re-checked on a second market (ETH; Yahoo gold
+futures). While the web UI runs it updates the data and re-tests once a day. Results:
+`/research/api/results`, and in the panel's Lean card for BTC and gold. Data is git-ignored
+(`webui/research/data/`). First download: `cd webui && PYTHONPATH=. venv/bin/python -m research.store`.
+
 **Logs** (git-ignored): `webui/sentiment/log.jsonl` (snapshots, at most every 15 minutes in market
 hours; NIFTY and BANKNIFTY in the background) and `webui/sentiment/plans.jsonl` (every plan you open
 in market hours, and the sentiment call). Both are keyed by one name per instrument, so `GOLDM`,
