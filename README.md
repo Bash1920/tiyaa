@@ -44,14 +44,13 @@ cd webui && venv/bin/python app.py   # http://localhost:5055
 Click the Tiyaa icon to open the **side panel**. It follows the chart in the active tab
 (TradingView, Kite, Groww, Upstox, Dhan, Binance, Delta, Yahoo, Investing; on other sites it
 reads the tab title), maps the symbol and interval to Tiyaa's names (`NSE:NIFTY1!` → `NIFTY`,
-`BANKNIFTY24DECFUT` → `BANKNIFTY`, a 30m chart → 15m), and shows four tabs: **Signal** (SMC or
-Rules engine on every timeframe with entry, stop, target and its measured result),
-**Sentiment** (readings, lean, range to trade), **F&O** (PCR, OI walls, max pain, straddle,
-futures build-up) and **Test** (Lab strategies with the test summary and AI write-up). The Signal tab
-opens with the day's sentiment for the chart's instrument (lean, range to trade, where price sits) and
-a plain line on whether the signal and the sentiment agree; they are shown side by side, never combined
-into a score. The toolbar icon's badge shows the lean (▲ / ▼ / –) for each tab, even with the panel
-closed; hover it for the range to trade. The 📌
+`BANKNIFTY24DECFUT` → `BANKNIFTY`, a 30m chart → 15m), and shows three tabs: **Sentiment**
+(the day's levels first: range to trade, where price sits in it, expected day range, OI walls,
+opening range, VWAP; then the lean and its readings), **F&O** (PCR, OI walls, max pain, straddle,
+futures build-up) and **Test** (Lab strategies on the chart's timeframe with the test summary and AI
+write-up). There is no trade-signal tab: every engine measured so far loses after costs, so direction
+is left to your own chart reading and the panel supplies the levels. The toolbar icon's badge shows the
+lean (▲ / ▼ / –) for each tab, even with the panel closed; hover it for the range to trade. The 📌
 button stops it following the chart. Read-only; it never places orders.
 
 ## API
