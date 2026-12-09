@@ -104,6 +104,7 @@ function renderResult(d) {
       <div style="margin-top:6px">${esc(d.verdict.text)}</div>
       ${d.data.capped ? '<div class="warnbox">Indian instruments come through the backend, which serves at most 1000 bars.</div>' : ''}
     </div>
+    <div class="section">${summaryHtml(d.summary, { strategy: d.strategy.name, symbol: d.data.symbol, timeframe: d.data.timeframe })}</div>
     <div class="grid section" style="grid-template-columns:repeat(4,minmax(220px,1fr))">
       ${mcard('All history', d.all)}
       ${mcard('First 70%', d.first, `before ${split}`)}
@@ -176,21 +177,34 @@ $('cmprun').onclick = async () => {
   if (!r.ok) { $('cmpout').innerHTML = `<div class="errbox">${esc(r.data.error)}</div>`; return; }
   const rows = r.data.rows;
   const names = Object.fromEntries(strategies.map((s) => [s.key, s.name]));
-  const body = rows.map((x) => {
-    if (x.error) return `<tr><td class="txt">${esc(names[x.strategy] || x.strategy)}</td><td>${esc(x.symbol)}</td><td class="txt down" colspan="7">${esc(x.error)}</td></tr>`;
+  const body = rows.map((x, i) => {
+    if (x.error) return `<tr><td class="txt">${esc(names[x.strategy] || x.strategy)}</td><td>${esc(x.symbol)}</td><td class="txt down" colspan="8">${esc(x.error)}</td></tr>`;
     const [vt, vc] = VERDICT[x.verdict.code] || [x.verdict.code, ''];
     return `<tr><td class="txt">${esc(x.name)}</td><td>${esc(x.symbol)}</td><td>${x.all.n || 0}</td><td>${pct(x.all.win_pct)}</td>
       <td>${R(x.all.avg_net)}</td><td>${R(x.recent.avg_net)}</td>
       <td class="${x.p_random_beats != null && x.p_random_beats <= 0.05 ? 'up' : 'muted'}">${x.p_random_beats != null ? (x.p_random_beats * 100).toFixed(0) + '%' : '—'}</td>
-      <td class="txt ${vc}">${vt}</td><td class="txt">${x.now ? `<span class="${x.now.side === 'LONG' ? 'up' : 'down'}">${x.now.side}</span>` : '<span class="muted">flat</span>'}</td></tr>`;
+      <td class="txt ${vc}">${vt}</td><td class="txt">${x.now ? `<span class="${x.now.side === 'LONG' ? 'up' : 'down'}">${x.now.side}</span>` : '<span class="muted">flat</span>'}</td>
+      <td><a href="#" data-cmpsum="${i}" style="font-size:12px">summary ▾</a></td></tr>
+      <tr id="cmpsum-${i}" hidden><td colspan="10" class="txt" style="white-space:normal"></td></tr>`;
   }).join('');
+  window._cmpRows = rows; window._cmpTf = r.data.timeframe;
   const good = rows.filter((x) => x.verdict?.code === 'promising').length;
   $('cmpout').innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">${r.data.timeframe} · ${rows.length} backtests</h3><span class="spacer"></span>
     <span class="muted" style="font-size:12px">${good} promising</span></div>
-    <div class="scroll"><table><thead><tr><th>Strategy</th><th>Instrument</th><th>Trades</th><th>Win</th><th>Avg net</th><th>Recent 30%</th><th>Coin flips that beat it</th><th style="text-align:left">Verdict</th><th style="text-align:left">Now</th></tr></thead>
+    <div class="scroll"><table><thead><tr><th>Strategy</th><th>Instrument</th><th>Trades</th><th>Win</th><th>Avg net</th><th>Recent 30%</th><th>Coin flips that beat it</th><th style="text-align:left">Verdict</th><th style="text-align:left">Now</th><th></th></tr></thead>
     <tbody>${body}</tbody></table></div>
     <p class="note">With ${rows.length} tests, about ${Math.max(1, Math.round(rows.length * 0.05))} could look "promising" by luck alone. A strategy earns trust by working across instruments, not in one cell.</p></div>`;
 };
+
+$('cmpout').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-cmpsum]');
+  if (!a) return;
+  e.preventDefault();
+  const i = +a.dataset.cmpsum, tr = $(`cmpsum-${i}`), x = window._cmpRows[i];
+  if (!tr.hidden) { tr.hidden = true; a.textContent = 'summary ▾'; return; }
+  if (!tr.firstElementChild.innerHTML) tr.firstElementChild.innerHTML = summaryHtml(x.summary, { strategy: x.name, symbol: x.symbol, timeframe: window._cmpTf });
+  tr.hidden = false; a.textContent = 'summary ▴';
+});
 
 // ---------- add ----------
 async function loadTemplate() {

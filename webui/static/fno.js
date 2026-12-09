@@ -24,6 +24,7 @@ async function load(quiet = false) {
   }
   current = d;
   render(d);
+  if (!quiet || Date.now() - (window._sentAt || 0) > 60_000) { window._sentAt = Date.now(); loadSentimentStrip($('sentstrip'), s); }
   if (stopRefresh) stopRefresh();
   stopRefresh = d.live ? every(30_000, () => load(true)) : null;
 }

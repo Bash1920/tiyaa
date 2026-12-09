@@ -108,3 +108,27 @@ canvas.oichart { width: 100%; height: 260px; display: block; }
   border-radius: 50%; animation: s 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
 @keyframes s { to { transform: rotate(360deg); } }
 ul.reads { margin: 0; padding-left: 18px; } ul.reads li { margin: 4px 0; }
+
+/* test summary */
+.sumcard { border-color: rgba(96,165,250,.35); }
+.sumhead { font-size: 16px; font-weight: 600; margin: 8px 0 6px; }
+.sumlab { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+ul.sumlist { list-style: none; margin: 0; padding: 0; } ul.sumlist li { margin: 6px 0; font-size: 13px; line-height: 1.45; }
+ul.sumlist li > span:first-child { display: inline-block; width: 16px; }
+ol.sumsteps { margin: 0; padding-left: 18px; } ol.sumsteps li { margin: 6px 0; font-size: 13px; line-height: 1.45; }
+.aibox { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--panel2); font-size: 13px; line-height: 1.55; }
+
+/* sentiment */
+.sentstrip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); margin-bottom: 12px; }
+.rbar { position: relative; height: 22px; border-radius: 6px; background: var(--panel2); margin-top: 6px; }
+.rbar > div { position: absolute; top: 0; bottom: 0; }
+.rexp { background: rgba(96,165,250,.18); border-radius: 6px; }
+.rplay { background: rgba(34,197,94,.22); border-left: 2px solid var(--up); border-right: 2px solid var(--down); top: 4px !important; bottom: 4px !important; }
+.rday { background: rgba(245,158,11,.35); top: 9px !important; bottom: 9px !important; }
+.rmark { position: absolute; top: -4px; width: 3px; height: 30px; border-radius: 2px; }
+.rmark.px { background: var(--text); } .rmark.vw { background: #a78bfa; }
+.rlab { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); margin-top: 4px; }
+.lg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.lg.exp { background: rgba(96,165,250,.45); } .lg.play { background: rgba(34,197,94,.5); } .lg.day { background: rgba(245,158,11,.6); }
+.lg.px { background: var(--text); } .lg.vw { background: #a78bfa; }

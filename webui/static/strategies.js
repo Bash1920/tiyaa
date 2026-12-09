@@ -8,6 +8,7 @@ const ST_TF = ['5m', '15m', '1h', '4h', '1d'];
 const ST_OFF = 'tiyaa.analyze.strategies.off';   // the ones you unticked, so new strategies start ticked
 let stList = null;
 let stToken = 0;
+const stRows = {};
 
 async function stPost(url, body) {
   try {
@@ -60,7 +61,8 @@ async function runStrategies(symbol, keys) {
       <th title="Average per trade on the first 70% of the history">Older 70%</th><th title="Average per trade on the most recent 30%">Recent 30%</th>
       <th title="Share of 300 random-direction runs, with the same entries, stops, targets and holding times, that this strategy beat">Beats coin flip</th>
       <th style="text-align:left">Signal on last bar</th><th></th></tr></thead>
-    <tbody>${keys.map((k) => `<tr id="st-${esc(k)}"><td class="txt">${esc(name(k))}</td><td class="txt muted" colspan="11"><span class="spin"></span> testing…</td></tr>`).join('')}</tbody></table></div>
+    <tbody>${keys.map((k) => `<tr id="st-${esc(k)}"><td class="txt">${esc(name(k))}</td><td class="txt muted" colspan="11"><span class="spin"></span> testing…</td></tr>
+      <tr id="stsum-${esc(k)}" hidden><td colspan="12" class="txt" style="white-space:normal"></td></tr>`).join('')}</tbody></table></div>
     <div id="stfoot"></div>`;
   $('strun').disabled = true;
   let info = null;
@@ -76,6 +78,7 @@ async function runStrategies(symbol, keys) {
     }
     info = info || row;
     tr.innerHTML = rowHtml(row, symbol, tf, bars);
+    stRows[k] = { row, symbol, tf };
   };
   // A few at a time: the engine strategies are slower, and the first run fills the data cache.
   await one(keys[0]);
@@ -105,8 +108,19 @@ function rowHtml(x, symbol, tf, bars) {
     <td>${stR(f.avg_net)} <span class="muted" style="font-size:11px">${f.n ?? 0}</span></td>
     <td>${stR(rc.avg_net)} <span class="muted" style="font-size:11px">${rc.n ?? 0}</span></td>
     <td>${beat}</td><td class="txt">${now}</td>
-    <td><a href="${link}" style="font-size:12px">details →</a></td>`;
+    <td style="white-space:nowrap"><a href="#" data-stsum="${esc(x.strategy)}" style="font-size:12px">summary ▾</a> · <a href="${link}" style="font-size:12px">details →</a></td>`;
 }
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-stsum]');
+  if (!a) return;
+  e.preventDefault();
+  const k = a.dataset.stsum, tr = $(`stsum-${k}`), s = stRows[k];
+  if (!tr || !s) return;
+  if (!tr.hidden) { tr.hidden = true; a.textContent = 'summary ▾'; return; }
+  if (!tr.firstElementChild.innerHTML) tr.firstElementChild.innerHTML = summaryHtml(s.row.summary, { strategy: s.row.name, symbol: s.symbol, timeframe: s.tf });
+  tr.hidden = false; a.textContent = 'summary ▴';
+});
 
 function footHtml(x, tf) {
   const data = x ? `Data: ${x.bars} ${esc(TFN[tf] || tf)} bars from ${esc(x.source)} since ${esc(new Date(x.from).toLocaleDateString())} · costs ${(x.fee * 100).toFixed(2)}% per round trip.

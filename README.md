@@ -88,6 +88,24 @@ re-entry, London opening-range breakout, plus the current SMC and rules engines 
 Crypto data comes from Binance, forex and US instruments from Yahoo, Indian instruments through the backend
 (capped at 1000 bars).
 
+Every test (Lab, Compare, Analyze) comes with a **test summary**: where it stands, findings on costs, win
+rate vs payoff, how trades end, stop size, long vs short, older vs recent, dependence on a few big wins,
+drawdown, time of day, weekday, trending vs ranging markets and the coin-flip check, then what to try next
+and how it compares with your last run of the same test (`webui/lab/summary.py`). Every figure is computed
+from the trades. **AI write-up** asks Groq (`GROQ_API_KEY` in `backend/.env`, model `TIYAA_LLM_MODEL`,
+default `openai/gpt-oss-120b`) to reword those facts; any number it adds that is not in the test is flagged.
+
+### Sentiment
+
+`/sentiment` (and a one-line strip on the F&O and Analyze pages) shows, for any instrument, separate readings
+each with its own direction: option writing near the money, PCR, futures build-up, India VIX (NSE/BSE F&O
+only), opening range, VWAP (where there is volume) and trend on 15m/1h/1d. The lean is a count of those, not
+a forecast. The **range to trade** runs between the put-OI and call-OI walls (or the nearest 1h support and
+resistance), kept inside the **expected day range** from the ATM straddle (cross-checked with VIX) or ¾ of
+the daily ATR. Snapshots are logged to `webui/sentiment/log.jsonl` (at most every 15 minutes, market hours
+only; NIFTY and BANKNIFTY in the background) and scored: how often the lean and each reading matched the next
+hour's direction, and how often the day stayed inside the expected range.
+
 ## Live Indian data from Groww (optional)
 
 With a Groww Trade API subscription, NSE/BSE candles, a live quote strip, and a live option chain

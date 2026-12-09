@@ -84,5 +84,6 @@
 {% endblock %}
 {% block scripts %}
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="{{ url_for('static', filename='summary.js') }}"></script>
 <script src="{{ url_for('static', filename='lab.js') }}"></script>
 {% endblock %}

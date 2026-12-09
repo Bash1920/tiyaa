@@ -32,7 +32,7 @@ import urllib.request
 import pandas as pd
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-DEFAULT_MODEL = os.environ.get("TIYAA_LLM_MODEL", "llama-3.3-70b-versatile")
+DEFAULT_MODEL = os.environ.get("TIYAA_LLM_MODEL", "openai/gpt-oss-120b")
 TIMEOUT_S = 45
 
 # Same ATR multiples the rules engine uses, so the two engines are comparable.

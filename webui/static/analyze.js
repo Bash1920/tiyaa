@@ -21,6 +21,7 @@ async function run() {
   if (stopQuote) { stopQuote(); stopQuote = null; }
   $('out').innerHTML = `
     <div id="head" class="card"><div class="empty"><span class="spin"></span>Analysing ${esc(s)}…</div></div>
+    <div id="sentstrip" style="margin-top:10px"></div>
     <div class="grid section" style="grid-template-columns:2fr 1fr">
       <div class="card"><div class="row"><h3 style="margin:0" id="charttitle">Chart</h3><span class="spacer"></span>
         <span class="muted" style="font-size:12px">SMA 20 · SMA 50 · Bollinger bands · nearest levels</span></div>
@@ -38,6 +39,7 @@ async function run() {
     return;
   }
   renderInsight(r.data, s);
+  loadSentimentStrip($('sentstrip'), s);
   initStrategies(s, tf);
   const b = await sb;
   if (my !== token) return;

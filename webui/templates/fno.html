@@ -15,9 +15,11 @@
   <button>Load</button>
   <span class="spacer"></span><span id="feedline" class="muted" style="font-size:12px"></span>
 </form>
+<div id="sentstrip"></div>
 <div id="out"><div class="empty">Pick an underlying.</div></div>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='sentiment.js') }}"></script>
 <script src="{{ url_for('static', filename='fno-render.js') }}"></script>
 <script src="{{ url_for('static', filename='fno.js') }}"></script>
 {% endblock %}

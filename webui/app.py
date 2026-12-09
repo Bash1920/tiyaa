@@ -48,6 +48,11 @@ def lab():
     return render_template("lab.html", page="lab")
 
 
+@app.get("/sentiment")
+def sentiment_page():
+    return render_template("sentiment.html", page="sentiment")
+
+
 @app.get("/api/health")
 def health():
     """Is the backend up, and is Groww signed in? Never exposes keys."""
@@ -90,7 +95,7 @@ def proxy(sub):
 # (a cross-site form cannot send one without a CORS preflight, which this app
 # never answers), and no endpoint here writes or runs code sent by the browser:
 # strategies are files the user adds to the folder.
-from lab import registry  # noqa: E402
+from lab import explain, registry  # noqa: E402
 from lab.data import BAR  # noqa: E402
 
 
@@ -145,10 +150,25 @@ def lab_batch():
                              "bars": r["data"]["bars"], "source": r["data"]["source"], "from": r["data"]["from"],
                              "capped": r["data"].get("capped"), "params": r["params"],
                              "all": r["all"], "first": r["first"], "recent": r["recent"],
-                             "p_random_beats": r["p_random_beats"], "verdict": r["verdict"], "now": r["now"]})
+                             "p_random_beats": r["p_random_beats"], "verdict": r["verdict"], "now": r["now"],
+                             "summary": r["summary"]})
             except Exception as e:
                 rows.append({"strategy": key, "symbol": sym, "error": str(e).splitlines()[0]})
     return jsonify(timeframe=tf, rows=rows)
+
+
+@app.post("/lab/api/explain")
+def lab_explain():
+    """AI write-up of a test summary. Sends only the summary's own facts to Groq."""
+    j = request.get_json(force=False, silent=True)
+    if not isinstance(j, dict) or not j.get("headline"):
+        return jsonify(error="JSON body with a summary required"), 415
+    facts = {k: j.get(k) for k in ("strategy", "instrument", "timeframe", "headline", "where_it_stands",
+                                   "findings", "next_steps", "progress")}
+    try:
+        return jsonify(explain.explain(facts))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 502
 
 
 @app.get("/lab/api/runs")
@@ -156,6 +176,44 @@ def lab_runs():
     return jsonify(registry.runs())
 
 
+# ---------------------------------------------------------------- Sentiment
+# Readings, lean and range for any instrument, built from backend data. Each
+# request also logs a snapshot (at most every 15 min, market hours only) so the
+# lean can be scored against what price did next. Read-only otherwise.
+import time as _time  # noqa: E402
+
+from sentiment import service as sentiment_service, tracker  # noqa: E402
+
+_sent_cache: dict = {}
+
+
+@app.get("/sentiment/api/<path:symbol>/stats")
+def sentiment_stats(symbol):
+    try:
+        return jsonify(tracker.stats(symbol))
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 502
+
+
+@app.get("/sentiment/api/<path:symbol>")
+def sentiment_api(symbol):
+    sym = symbol.strip().upper()
+    hit = _sent_cache.get(sym)
+    if hit and _time.time() - hit[0] < 20:
+        return jsonify(hit[1])
+    try:
+        d = sentiment_service.build(sym)
+    except requests.RequestException as e:
+        return jsonify(error=f"Tiyaa backend not reachable ({e.__class__.__name__}). Start it with: {START_HINT}"), 503
+    except Exception as e:
+        return jsonify(error=str(e)[:300]), 400
+    tracker.viewed(sym)
+    d["logged"] = tracker.record(d)
+    _sent_cache[sym] = (_time.time(), d)
+    return jsonify(d)
+
+
 if __name__ == "__main__":
+    tracker.start_background()
     # Local only: bound to 127.0.0.1, no debugger exposed.
     app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)

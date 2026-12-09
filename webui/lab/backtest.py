@@ -28,6 +28,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from . import summary as summary_mod
+
 SPLIT = 0.70
 BASELINE_RUNS = 300
 
@@ -168,7 +170,8 @@ def verdict(all_m: dict, oos: dict, base: dict | None, p_beat: float | None) -> 
     return "promising", "Positive after costs, holds on the recent 30%, and beats the coin flip. Still one test: check other instruments before trusting it."
 
 
-def backtest(df: pd.DataFrame, sig: pd.DataFrame, max_bars: int, fee: float = 0.001) -> dict:
+def backtest(df: pd.DataFrame, sig: pd.DataFrame, max_bars: int, fee: float = 0.001,
+             market: str = "other", timeframe: str | None = None) -> dict:
     trades = simulate(df, sig, max_bars, fee)
     cut = int(len(df) * SPLIT)
     first = [t for t in trades if t["i"] < cut]
@@ -180,6 +183,11 @@ def backtest(df: pd.DataFrame, sig: pd.DataFrame, max_bars: int, fee: float = 0.
         p_beat = float((base["dist"] >= m_all["avg_net"]).mean())
         base = {k: v for k, v in base.items() if k != "dist"}
     code, text = verdict(m_all, m_recent, base, p_beat)
+    try:
+        summ = summary_mod.build(df, trades, m_all, m_first, m_recent, p_beat, code, fee, market, timeframe)
+    except Exception as e:   # a summary bug must not lose the test itself
+        summ = {"headline": f"Summary unavailable ({e.__class__.__name__}: {e})", "stand": [], "findings": [],
+                "next_steps": [], "stats": {}}
 
     # What the strategy says on the latest completed bar.
     last = sig.iloc[-1]
@@ -200,6 +208,7 @@ def backtest(df: pd.DataFrame, sig: pd.DataFrame, max_bars: int, fee: float = 0.
         "split_time": int(df.index[cut].timestamp() * 1000) if cut < len(df) else None,
         "baseline": base, "p_random_beats": p_beat,
         "verdict": {"code": code, "text": text},
+        "summary": summ,
         "now": now, "equity": eq,
         "trades": [{k: v for k, v in t.items() if k not in ("i", "x")} for t in trades][-300:],
     }

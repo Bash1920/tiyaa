@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import backtest, data
+from . import backtest, data, summary
 
 HERE = Path(__file__).resolve().parent
 STRAT_DIR = HERE / "strategies"
@@ -69,12 +69,27 @@ def run(key: str, symbol: str, timeframe: str, bars: int = 3000, params: dict | 
     if not isinstance(sig, pd.DataFrame) or "side" not in sig or "stop" not in sig:
         raise ValueError("signals() must return a DataFrame with at least 'side' and 'stop' columns")
     sig = sig.reindex(df.index)
-    res = backtest.backtest(df, sig, int(p["max_bars"]), float(fee))
+    res = backtest.backtest(df, sig, int(p["max_bars"]), float(fee), info["market"], timeframe)
     res.update({"strategy": {"key": key, "name": getattr(m, "NAME", key)}, "params": p, "fee": fee,
                 "data": info, "seconds": round(time.time() - t0, 2)})
+    res["summary"]["progress"] = summary.progress(_previous(key, info["symbol"], timeframe), res)
     if log:
         _log(res)
     return res
+
+
+def _previous(key: str, symbol: str, timeframe: str):
+    """The last logged run of this strategy on this instrument and timeframe."""
+    if not RUNS.exists():
+        return None
+    for line in reversed(RUNS.read_text().splitlines()):
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue
+        if x.get("strategy") == key and x.get("symbol") == symbol and x.get("timeframe") == timeframe:
+            return x
+    return None
 
 
 def _log(res: dict):
