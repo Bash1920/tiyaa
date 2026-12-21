@@ -42,3 +42,4 @@ webui/pricealerts/fired.tmp
 webui/delta/settings.json
 webui/delta/settings.tmp
 webui/delta/orders.jsonl
+webui/builder/results/

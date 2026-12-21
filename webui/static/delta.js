@@ -150,11 +150,21 @@ document.addEventListener('click', async (ev) => {
     catch (e) { alertNote(e.message); }
     refresh();
   }
+  const sg = ev.target.closest('[data-sig]');
+  if (sg) {
+    const [id, action] = sg.dataset.sig.split('|');
+    sg.disabled = true;
+    try {
+      const r = await call('POST', `/delta/api/signals/${id}`, { action, risk_usd: $('risk').value || null });
+      if (action === 'place') alertNote(r.status === 'placed' ? `Placed ${r.side} ${r.contracts} ${r.symbol}${r.stop_on_delta ? ', stop confirmed on Delta' : ''}.` : `${r.status}: ${r.msg || r.error || ''}`);
+    } catch (e) { alertNote(e.message); }
+    loadSignals(); refresh();
+  }
   const t = ev.target.closest('[data-auto]');
   if (t) {
     ev.preventDefault();
     const [strategy, market, on] = t.dataset.auto.split('|');
-    try { await call('POST', '/delta/api/auto', { strategy, market, on: on === '1' }); loadAuto(); refresh(); }
+    try { await call('POST', '/delta/api/auto', { strategy, market, on: on === '1', trial: ENV === 'demo', mode: $('mode').value }); await refresh(); loadAuto(); }
     catch (e) { alertNote(e.message); }
   }
 });
@@ -182,20 +192,78 @@ async function loadAuto() {
   try {
     AUTOC = await (await fetch(`/delta/api/auto?env=${ENV}`)).json();
     const on = AUTOC.auto || {};
+    const mk = STATE?.markets || [];
     const rows = AUTOC.candidates.map((c) => {
       const running = Object.keys(on).filter((k) => k.startsWith(`${c.key}|`)).map((k) => k.split('|')[1]);
-      const ctl = c.eligible ? (STATE?.markets || []).map((m) => running.includes(m)
-        ? `<a href="#" data-auto="${esc(c.key)}|${m}|0" class="up">${m} ON</a>` : `<a href="#" data-auto="${esc(c.key)}|${m}|1" class="note">${m}</a>`).join(' ')
-        : running.map((m) => `<a href="#" data-auto="${esc(c.key)}|${m}|0" class="down">${m} ON (turn off)</a>`).join(' ');
-      return `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line,#eee);gap:10px;flex-wrap:wrap">
+      const ctl = mk.map((m) => {
+        const cf = on[`${c.key}|${m}`];
+        if (cf) {
+          const lbl = cf.mode === 'alert' ? 'alerts' : cf.trial ? 'trial' : 'auto';
+          return `<a href="#" data-auto="${esc(c.key)}|${m}|0" class="up" title="click to turn off"><b>${m} ${lbl}</b></a>`;
+        }
+        const ok = c.eligible_markets.includes(m);
+        const can = ok || ENV === 'demo';
+        return can ? `<a href="#" data-auto="${esc(c.key)}|${m}|1" class="${ok ? 'up' : 'note'}" title="${ok ? 'passed the test on this market' : 'not passed: runs as a demo trial or alerts'}">${m}</a>` : `<span class="muted">${m}</span>`;
+      }).join(' · ');
+      const detail = running.map((m) => {
+        const cf = on[`${c.key}|${m}`] || {};
+        const last = (STATE?.log || []).find((r) => r.event === 'auto_step' && r.strategy === c.key && r.market === m);
+        const err = (STATE?.log || []).find((r) => r.event === 'auto_error' && r.strategy === c.key && r.market === m);
+        return `<div class="note" style="margin-left:12px">${m} (${cf.mode === 'alert' ? 'alert me' : cf.trial ? 'automatic, demo trial' : 'automatic'}, ${esc(cf.timeframe || '1h')}): on since ${esc((cf.since || '').replace('T', ' ').slice(0, 16))} UTC
+          · last bar checked ${esc((cf.last_bar || 'not yet').replace('T', ' ').slice(0, 16))}${last ? ` · ${esc(last.what)}` : ''}${err && (!last || err.t > last.t) ? ` · <span class="down">error: ${esc(err.msg)}</span>` : ''}</div>`;
+      }).join('');
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--line,#eee)"><div class="row" style="gap:10px;flex-wrap:wrap">
         <b>${esc(c.name)}</b><span class="pill ${c.eligible ? 'up' : 'muted'}">${esc(c.verdict_text || 'not tested')}</span>
-        <span class="spacer"></span>${ctl || '<span class="note">cannot run automatically</span>'}</div>`;
+        <span class="spacer"></span>${ctl}</div>${detail}</div>`;
     });
-    const n = AUTOC.candidates.filter((c) => c.eligible).length;
-    $('auto').innerHTML = `<div class="note" style="margin-bottom:6px">${n ? `${n} strateg${n > 1 ? 'ies' : 'y'} passed.` : 'No strategy has passed yet, so nothing can run automatically.'}</div>` + rows.join('');
+    const nOn = Object.keys(on).length;
+    $('auto').innerHTML = `<div class="note" style="margin-bottom:6px">${nOn ? `<b>${nOn} running.</b>` : 'Nothing running.'} Checks every 30 seconds.</div>` + rows.join('');
   } catch (e) { $('auto').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
 }
 
-$('env').onchange = () => { ENV = $('env').value; resetPlan(); $('plan').innerHTML = ''; $('risk').value = ''; refresh().then(showPrice); loadAuto(); };
-refresh().then(showPrice); loadAuto();
+async function loadSignals() {
+  try {
+    const j = await (await fetch(`/delta/api/signals?env=${ENV}`)).json();
+    $('signals').innerHTML = j.items.length ? j.items.map((s) => `<div class="row" style="padding:6px 0;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line,#eee)">
+      <b>${esc(s.market)}</b><b class="${s.side === 'buy' ? 'up' : 'down'}">${s.side.toUpperCase()}</b>
+      <span>stop ${fnum(s.stop)}${s.target ? ` · target ${fnum(s.target)}` : ''}</span><span class="note">from ${esc(s.strategy)} · bar ${esc(s.bar.replace('T', ' ').slice(5, 16))} UTC · price then ${fnum(s.ref_price)} · expires ${timeHM(s.expires * 1000)}</span>
+      <span class="spacer"></span><button data-sig="${esc(s.id)}|place">Place (risk ${money(+($('risk').value || STATE?.settings.limits.max_risk_usd || 0))})</button>
+      <button class="ghost" data-sig="${esc(s.id)}|dismiss">Dismiss</button></div>`).join('') : '<div class="empty">None.</div>';
+  } catch (e) { $('signals').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+}
+
+async function loadTrades() {
+  try {
+    const j = await (await fetch(`/delta/api/trades?env=${ENV}`)).json();
+    if (j.error) { $('results').innerHTML = `<span class="down">${esc(j.error)}</span>`; return; }
+    const summ = j.by_source.length ? `<table class="tbl" style="width:100%;font-size:13px"><tr class="note"><th align="left">Opened by</th><th>Trades</th><th>Won</th><th>Net P&L</th><th>Fees</th><th align="left">By market</th></tr>` +
+      j.by_source.map((b) => `<tr><td><b>${esc(b.source)}</b></td><td align="center">${b.trades}</td><td align="center">${b.wins}</td>
+        <td align="center" class="${sgn(b.pnl)}"><b>${money(b.pnl)}</b></td><td align="center">${money(b.fees)}</td>
+        <td class="note">${esc(Object.entries(b.markets).map(([m, x]) => `${m} ${x.trades} (${x.pnl >= 0 ? '+' : ''}${x.pnl.toFixed(2)})`).join(' · '))}</td></tr>`).join('') + '</table>' : '<div class="empty">No complete trades yet.</div>';
+    const open = j.open.length ? `<div class="note" style="margin-top:6px">Open now: ${esc(j.open.map((o) => `${o.symbol} ${o.side} (${o.source})`).join(', '))}</div>` : '';
+    const list = j.trades.slice(0, 40).map((t) => `<div class="row" style="padding:3px 0;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line,#eee)">
+      <span class="mono muted">${esc((t.closed || '').replace('T', ' ').slice(5, 16))} UTC</span><b>${esc(t.symbol)}</b>
+      <span class="${t.side === 'long' ? 'up' : 'down'}">${t.side} ${t.contracts}</span><span class="mono">${fnum(t.entry)} → ${fnum(t.exit)}</span>
+      <b class="${sgn(t.pnl)}">${money(t.pnl)}</b><span class="note">fees ${money(t.fees)} · ${esc(t.source)} · exit: ${esc(t.exit_by || '')}</span></div>`).join('');
+    $('results').innerHTML = summ + open + (list ? `<details style="margin-top:8px" open><summary class="note">Every trade (newest first)</summary>${list}</details>` : '');
+  } catch (e) { $('results').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+}
+
+async function loadFills() {
+  try {
+    const j = await (await fetch(`/delta/api/fills?env=${ENV}`)).json();
+    if (j.error) { $('fills').innerHTML = `<span class="down">${esc(j.error)}</span>`; return; }
+    const fee = j.items.reduce((a, f) => a + f.fee, 0);
+    $('fills').innerHTML = j.items.length ? `<div class="note" style="margin-bottom:4px">${j.items.length} fills · fees ${money(fee)}</div>` + j.items.map((f) => `<div class="row" style="padding:4px 0;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line,#eee)">
+      <span class="mono muted">${esc((f.t || '').replace('T', ' ').slice(5, 16))} UTC</span><b>${esc(f.symbol || '')}</b>
+      <span class="${f.side === 'buy' ? 'up' : 'down'}">${esc(f.side)} ${f.size}</span><span class="mono">${fnum(f.price)}</span>
+      <span class="note">fee ${money(f.fee)}</span><span class="pill ${String(f.source).startsWith('auto') ? 'up' : ''}">${esc(f.source)}</span></div>`).join('')
+      : '<div class="empty">No fills yet.</div>';
+  } catch (e) { $('fills').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+}
+
+$('env').onchange = () => { ENV = $('env').value; resetPlan(); $('plan').innerHTML = ''; $('risk').value = ''; refresh().then(() => { showPrice(); loadAuto(); }); loadFills(); loadSignals(); loadTrades(); };
+refresh().then(() => { showPrice(); loadAuto(); }); loadFills(); loadSignals(); loadTrades();
 setInterval(refresh, 5000);
+setInterval(loadSignals, 10000);
+setInterval(() => { loadAuto(); loadFills(); loadTrades(); }, 30000);

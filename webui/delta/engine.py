@@ -402,6 +402,97 @@ def resume(env: str) -> dict:
     return _log({"env": env, "event": "resume"})
 
 
+def fills(env: str, limit: int = 50) -> list:
+    """Recent fills on Delta, each tagged with who sent its order (automatic strategy, manual, or Delta's stop/target)."""
+    c = Client(env)
+    src = {}
+    for r in log(env, 3000):
+        if r.get("event") == "order" and r.get("order_id"):
+            src[str(r["order_id"])] = r.get("source") or ""
+    out = []
+    for f in c.get("/v2/fills", {"page_size": min(limit, 100)})["result"]:
+        oid = str(f.get("order_id"))
+        out.append({"t": f.get("created_at"), "symbol": (f.get("product") or {}).get("symbol") or f.get("product_symbol"),
+                    "side": f.get("side"), "size": float(f.get("size") or 0), "price": float(f.get("price") or 0),
+                    "fee": float(f.get("commission") or 0), "order_id": oid,
+                    "source": src.get(oid) or "stop / target on Delta or outside Tiyaa"})
+    return out
+
+
+def _all_fills(c: Client, max_pages: int = 10) -> list:
+    rows, after = [], None
+    for _ in range(max_pages):
+        q = {"page_size": 100}
+        if after:
+            q["after"] = after
+        j = c.get("/v2/fills", q)
+        rows += j.get("result") or []
+        after = (j.get("meta") or {}).get("after")
+        if not after:
+            break
+    return rows
+
+
+def trades(env: str) -> dict:
+    """Round trips rebuilt from Delta's fills (oldest first): a trade runs from flat back to flat.
+    Each is credited to whoever sent its opening order (a strategy, a manual order, or an alert)."""
+    c = Client(env)
+    src = {}
+    for r in log(env, 5000):
+        if r.get("event") == "order" and r.get("order_id"):
+            src[str(r["order_id"])] = r.get("source") or ""
+    fills = sorted(_all_fills(c), key=lambda f: f.get("created_at") or "")
+    open_ = {}
+    done = []
+    for f in fills:
+        prod = f.get("product") or {}
+        sym = prod.get("symbol") or f.get("product_symbol")
+        cv = float(prod.get("contract_value") or (_products.get((env, sym)) or {}).get("contract_value") or 0)
+        if not cv:
+            try:
+                cv = product(c, sym)["contract_value"]
+            except DeltaError:
+                continue
+        size = int(float(f.get("size") or 0))
+        sgn = 1 if f.get("side") == "buy" else -1
+        px = float(f.get("price") or 0)
+        t = open_.get(sym)
+        if t is None:
+            t = open_[sym] = {"symbol": sym, "side": "long" if sgn > 0 else "short", "opened": f.get("created_at"),
+                              "source": src.get(str(f.get("order_id"))) or "outside Tiyaa", "pos": 0, "cash": 0.0,
+                              "fees": 0.0, "qty": 0, "entry_cost": 0.0, "exit_by": None}
+        if sgn * (1 if t["side"] == "long" else -1) > 0:
+            t["qty"] += size
+            t["entry_cost"] += px * size
+        else:
+            t["exit_by"] = src.get(str(f.get("order_id"))) or "stop / target or kill switch, on Delta"
+            t["exit_px"] = px
+        t["pos"] += sgn * size
+        t["cash"] -= sgn * px * size * cv
+        t["fees"] += float(f.get("commission") or 0)
+        if t["pos"] == 0:
+            pnl = t["cash"] - t["fees"]
+            done.append({"symbol": sym, "side": t["side"], "opened": t["opened"], "closed": f.get("created_at"),
+                         "contracts": t["qty"], "entry": round(t["entry_cost"] / max(t["qty"], 1), 6),
+                         "exit": t.get("exit_px"), "pnl": round(pnl, 4), "fees": round(t["fees"], 4),
+                         "source": t["source"], "exit_by": t["exit_by"]})
+            del open_[sym]
+    by = {}
+    for t in done:
+        k = t["source"].replace(" (trial)", "") or "unknown"
+        b = by.setdefault(k, {"source": k, "trades": 0, "wins": 0, "pnl": 0.0, "fees": 0.0, "markets": {}})
+        b["trades"] += 1
+        b["wins"] += t["pnl"] > 0
+        b["pnl"] = round(b["pnl"] + t["pnl"], 4)
+        b["fees"] = round(b["fees"] + t["fees"], 4)
+        m = b["markets"].setdefault(t["symbol"], {"trades": 0, "pnl": 0.0})
+        m["trades"] += 1
+        m["pnl"] = round(m["pnl"] + t["pnl"], 4)
+    return {"trades": list(reversed(done)), "by_source": sorted(by.values(), key=lambda x: -x["trades"]),
+            "open": [{"symbol": t["symbol"], "side": t["side"], "opened": t["opened"], "source": t["source"]}
+                     for t in open_.values()]}
+
+
 def status() -> dict:
     return {env: {"label": LABEL[env], "keys": has_keys(env), "locked": env == "live" and LIVE_LOCKED,
                   "base": BASES[env]} for env in BASES}

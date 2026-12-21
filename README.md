@@ -159,6 +159,21 @@ fill in yourself; Tiyaa never prints them.
 - Every decision is logged to `webui/delta/orders.jsonl`; limits are in `webui/delta/settings.json`
   (both git-ignored). Order routes accept only JSON from Tiyaa's own page.
 
+### Strategy Builder (make, upload or import a strategy; test it on six markets)
+
+Open **Builder** in the web UI (`/builder`):
+
+- **Build with rules**: no code. Compare price, EMA, SMA, RSI, ATR, volume, highest/lowest, previous-day levels or VWAP (above, below, crosses), add a daily-trend rule, hours in IST, weekdays only, one trade a day, a stop (x ATR or %), a target (x risk) and a time exit. It shows the strategy in words as you go.
+- **Upload Python**: a file with `PARAMS` and `signals(df, p)` (the Strategy Lab template). It runs in a separate process on BTC history first and is refused if it fails, puts stops on the wrong side, or looks ahead. **It runs with Tiyaa's full access to the Mac: only upload code you wrote or trust.**
+- **Import Pine Script**: converts a TradingView strategy (inputs, ta.* indicators, if-blocks, strategy.entry / close / exit) into a Tiyaa strategy and names, by line, anything it cannot convert (var, :=, loops, request.security).
+- **My strategies → Test on six markets**: the same rules on BTC, ETH, SOL, XRP and gold (PAXG history for XAUT and PAXG), judged only on the most recent 30% of history, against 300 coin-flip runs. These are past results, not forecasts.
+
+On the Delta page, **Follow a strategy** runs any strategy once per completed bar on its own timeframe:
+- **trade automatically**: only on markets where it passed, plus a second market; on demo any strategy can run as a labelled **trial**;
+- **alert me with a ticket**: a Mac notification plus a ticket under "Signals waiting for you" to Place or Dismiss (it expires after the next bar).
+
+**Results by strategy** rebuilds every complete trade from Delta's own fills (entry, exit, fees, net P&L), grouped by who opened it. The runner works only while the web UI runs and the Mac is awake.
+
 ## Backend API (read-only)
 
 | Endpoint | Description |

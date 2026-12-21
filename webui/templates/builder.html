@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Strategy Builder{% endblock %}
+{% block body %}
+<div class="row"><h1 style="margin:0">Strategy Builder</h1><span class="spacer"></span>
+  <a href="/delta" class="note">Follow a strategy on Delta →</a></div>
+<p class="lead">Make a strategy from rules with no code, upload your own Python, or convert a Pine Script. Then test
+  it, unchanged, on all six Delta markets, judged only on the most recent 30% of history. These are results on the
+  past, not forecasts. A strategy that passes on a market and on one other can run automatically on Delta;
+  any strategy can run as a demo trial or send you alerts.</p>
+
+<div class="row" style="gap:8px;margin-bottom:10px" id="tabs">
+  <button data-tab="build">Build with rules</button>
+  <button data-tab="upload" class="ghost">Upload Python</button>
+  <button data-tab="pine" class="ghost">Import Pine Script</button>
+  <button data-tab="mine" class="ghost">My strategies</button>
+</div>
+
+<section id="tab-build">
+  <div class="card">
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="muted" style="font-size:12px;flex:1;min-width:200px">Name<br><input id="b-name" maxlength="60" style="width:100%" placeholder="e.g. EMA pullback long"></label>
+      <label class="muted" style="font-size:12px">Timeframe<br><select id="b-tf"></select></label>
+      <label class="muted" style="font-size:12px;flex:2;min-width:240px">Note (optional)<br><input id="b-desc" maxlength="400" style="width:100%"></label>
+    </div>
+  </div>
+  <div class="card"><label><input type="checkbox" id="b-long-on" checked> <b>Buy (long)</b> when all of these are true:</label>
+    <div id="b-long" style="margin-top:8px"></div><a href="#" data-add="long" class="note">+ add a rule</a></div>
+  <div class="card"><label><input type="checkbox" id="b-short-on"> <b>Sell (short)</b> when all of these are true:</label>
+    <div id="b-short" style="margin-top:8px"></div><a href="#" data-add="short" class="note">+ add a rule</a></div>
+  <div class="card">
+    <div class="row" style="gap:14px;flex-wrap:wrap;align-items:center">
+      <label><input type="checkbox" id="b-hours-on"> Only between</label>
+      <input id="b-from" value="17:30" style="width:70px"> and <input id="b-to" value="00:30" style="width:70px"> <span class="note">IST (bar start)</span>
+      <label><input type="checkbox" id="b-wd"> weekdays only</label>
+      <label><input type="checkbox" id="b-one"> one trade a day</label>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+      <label class="muted" style="font-size:12px">Stop-loss<br><select id="b-stop-type"><option value="atr">x ATR(14)</option><option value="pct">% of price</option></select></label>
+      <label class="muted" style="font-size:12px"><br><input id="b-stop" type="number" step="any" value="1.5" style="width:80px"></label>
+      <label class="muted" style="font-size:12px">Target<br><select id="b-tgt-type"><option value="r">x the risk</option><option value="none">none</option></select></label>
+      <label class="muted" style="font-size:12px"><br><input id="b-tgt" type="number" step="any" value="2" style="width:80px"></label>
+      <label class="muted" style="font-size:12px">Max bars in a trade<br><input id="b-maxbars" type="number" value="24" style="width:90px"></label>
+      <label><input type="checkbox" id="b-flat"> flat by 05:30 IST</label>
+    </div>
+  </div>
+  <div class="card"><div id="b-preview" class="note">Add rules to see the strategy in words.</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button id="b-save">Save strategy</button><span id="b-msg" class="note"></span></div></div>
+</section>
+
+<section id="tab-upload" hidden>
+  <div class="card">
+    <p class="note" style="margin-top:0"><b class="down">Only upload a file you wrote or fully trust.</b> Tiyaa runs it on
+      this Mac with the same access as Tiyaa itself. It must define <code>PARAMS = {...}</code> and
+      <code>signals(df, p)</code> returning, per bar, <code>side</code> (1 buy, -1 sell, 0 nothing),
+      <code>stop</code>, and optionally <code>target</code> and <code>exit</code>; the
+      <a href="/lab">Strategy Lab</a>'s Add tab shows the template. Before saving, Tiyaa runs it on BTC history
+      in a separate process and refuses it if it fails, puts stops on the wrong side, or looks ahead.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="muted" style="font-size:12px">File<br><input type="file" id="u-file" accept=".py,text/x-python"></label>
+      <label class="muted" style="font-size:12px">Name<br><input id="u-name" maxlength="60" style="width:220px"></label>
+      <label class="muted" style="font-size:12px">Timeframe<br><select id="u-tf"></select></label>
+    </div>
+    <textarea id="u-src" class="mono" spellcheck="false" style="width:100%;height:260px;margin-top:8px" placeholder="or paste the Python here"></textarea>
+    <div class="row" style="gap:8px;margin-top:8px"><button id="u-save">Check and save</button></div>
+    <div id="u-out" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<section id="tab-pine" hidden>
+  <div class="card">
+    <p class="note" style="margin-top:0">Pine Script runs only inside TradingView, so Tiyaa translates it into its own
+      strategy. Supported: inputs, ta.* indicators (ema, sma, rma, wma, rsi, atr, stdev, highest, lowest, change,
+      crossover, crossunder, vwap, bb, macd), math.*, and / or / not, ?:, x[n], <code>if</code> blocks with
+      strategy.entry / close / exit(stop=, limit=). Not supported, and named with the line: var and :=,
+      loops, functions, request.security, loss= / profit= in ticks. Entries are at the next bar's open, one
+      position at a time; TradingView's own results can differ a little.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <label class="muted" style="font-size:12px">File<br><input type="file" id="p-file" accept=".pine,.txt"></label>
+      <label class="muted" style="font-size:12px">Name (optional)<br><input id="p-name" maxlength="60" style="width:220px"></label>
+      <label class="muted" style="font-size:12px">Timeframe to run on<br><select id="p-tf"></select></label>
+    </div>
+    <textarea id="p-src" class="mono" spellcheck="false" style="width:100%;height:260px;margin-top:8px" placeholder="or paste the Pine Script here"></textarea>
+    <div class="row" style="gap:8px;margin-top:8px"><button id="p-conv" class="ghost">Convert</button><button id="p-save">Convert, check and save</button></div>
+    <div id="p-out" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<section id="tab-mine" hidden>
+  <div id="mine"><div class="empty">Loading…</div></div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='builder.js') }}"></script>{% endblock %}

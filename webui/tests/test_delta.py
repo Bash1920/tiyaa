@@ -164,14 +164,73 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(r["status"], "duplicate")
 
     def test_auto_needs_a_passing_strategy(self):
-        with mock.patch.object(auto, "_verdict", lambda k: ("fails", "not shown to work")):
+        with mock.patch.object(auto, "_verdict", lambda k, m=None: ("fails", "not shown to work")):
             with self.assertRaises(ValueError):
                 auto.set_auto("demo", "pd_bull", "BTCUSD", True)
-        with mock.patch.object(auto, "_verdict", lambda k: ("passes", "passes")):
+        with mock.patch.object(auto, "_verdict", lambda k, m=None: ("passes", "passes")):
             a = auto.set_auto("demo", "pd_bull", "BTCUSD", True)
             self.assertTrue(a["pd_bull|BTCUSD"]["on"])
             with self.assertRaises(ValueError):
                 auto.set_auto("live", "pd_bull", "BTCUSD", True)
+
+    def test_trial_only_on_demo(self):
+        with mock.patch.object(auto, "_verdict", lambda k, m=None: ("fails", "not shown to work")), \
+                mock.patch.object(auto, "params_for", lambda k: {"rr": 3.0}), \
+                mock.patch.object(auto, "_module", lambda n: mock.Mock(TIMEFRAME="1h")):
+            a = auto.set_auto("demo", "pd_bull", "BTCUSD", True, trial=True)
+            self.assertTrue(a["pd_bull|BTCUSD"]["trial"])
+            self.assertEqual(a["pd_bull|BTCUSD"]["params"], {"rr": 3.0})
+            with self.assertRaises(ValueError):
+                auto.set_auto("live", "pd_bull", "BTCUSD", True, trial=True)
+            a = auto.set_auto("demo", "pd_bull", "ETHUSD", True, mode="alert")     # alerts need no pass
+            self.assertEqual(a["pd_bull|ETHUSD"]["mode"], "alert")
+
+    def _run_step(self, sig, cfg, positions):
+        import types
+        import pandas as pd
+        idx = pd.date_range("2026-10-01", periods=1500, freq="1h", tz="UTC")
+        df = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}, index=idx)
+        sig = sig.reindex(idx) if sig is not None else None
+        self.fake.positions = positions
+        mod = types.SimpleNamespace(PARAMS={"max_bars": 24}, signals=lambda d, p: sig if sig is not None else
+                                    pd.DataFrame({"side": 0, "stop": float("nan"), "exit": True}, index=idx))
+        with mock.patch.object(auto, "_candles", lambda c, s, tf="1h", bars=None: df), \
+                mock.patch.object(auto, "Client", lambda env: self.fake), \
+                mock.patch.object(auto, "_module", lambda n: mod), mock.patch.object(auto, "_notify", lambda *a: None):
+            return auto.step("demo", "x", "BTCUSD", cfg), idx
+
+    def test_runner_never_closes_a_position_it_did_not_open(self):
+        what, _ = self._run_step(None, {"opened_bar": None}, [{"product_symbol": "BTCUSD", "product_id": 84, "size": 3,
+                                 "entry_price": "50000", "mark_price": "50000", "unrealized_pnl": "0", "margin": "5"}])
+        self.assertEqual(what, "no signal")
+        self.assertEqual(self.fake.sent, [])
+
+    def test_alert_mode_sends_no_order_and_queues_a_ticket(self):
+        import pandas as pd
+        idx = pd.date_range("2026-10-01", periods=1500, freq="1h", tz="UTC")
+        sig = pd.DataFrame({"side": 0, "stop": float("nan"), "target": float("nan")}, index=idx)
+        sig.iloc[-1] = [1, 49500.0, 51000.0]
+        what, _ = self._run_step(sig, {"mode": "alert"}, [])
+        self.assertEqual(what, "alert: buy")
+        self.assertEqual(self.fake.sent, [])
+        with mock.patch.object(auto.time, "time", lambda: pd.Timestamp(idx[-1]).timestamp() + 60):
+            waiting = auto.signals("demo")
+            self.assertEqual(len(waiting), 1)
+            r = auto.take_signal("demo", waiting[0]["id"], place=True, risk_usd=5)
+        self.assertEqual(r["status"], "placed")
+        self.assertEqual(self.fake.sent[0]["bracket_stop_loss_price"], "49500.0")
+
+    def test_trades_rebuilt_from_fills(self):
+        engine._log({"env": "demo", "event": "order", "status": "placed", "order_id": 11, "source": "auto:x"})
+        cv = {"symbol": "BTCUSD", "contract_value": "0.001"}
+        fills = [{"product": cv, "size": "4", "side": "buy", "price": "50000", "commission": "0.1", "created_at": "1", "order_id": 11},
+                 {"product": cv, "size": "4", "side": "sell", "price": "50500", "commission": "0.1", "created_at": "2", "order_id": 12}]
+        with mock.patch.object(engine, "_all_fills", lambda c: fills):
+            r = engine.trades("demo")
+        t = r["trades"][0]
+        self.assertEqual((t["side"], t["contracts"], t["source"]), ("long", 4, "auto:x"))
+        self.assertAlmostEqual(t["pnl"], 4 * 0.001 * 500 - 0.2)
+        self.assertEqual(r["by_source"][0]["trades"], 1)
 
     def test_limits_bounds(self):
         with self.assertRaises(ValueError):

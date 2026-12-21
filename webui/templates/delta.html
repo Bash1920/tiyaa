@@ -51,12 +51,31 @@
     limit, or the day's trades reach the count, no new order is sent until the next day.</div>
 </div>
 
+<div class="card" id="sigcard">
+  <h3 style="margin-top:0">Signals waiting for you <span class="note">(alert-me mode)</span></h3>
+  <div id="signals"><div class="empty">None.</div></div>
+</div>
+
 <div class="card">
-  <h3 style="margin-top:0">Automatic trading</h3>
-  <p class="note" style="margin-top:0">A strategy can run on its own only after it passes Tiyaa's long-history test:
-    positive after costs on the recent 30% of history it never saw, better than coin flips, and holding on a second
-    market. It then trades through the same limits and kill switch.</p>
+  <div class="row" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Follow a strategy</h3><span class="spacer"></span>
+    <label class="note">When I click a market:
+      <select id="mode"><option value="auto">trade automatically</option><option value="alert">alert me with a ticket</option></select></label>
+    <a href="/builder" class="note">Build, upload or import a strategy →</a></div>
+  <p class="note">Automatic trading needs a strategy that passes the long-history test on that market and one other
+    (green markets). On demo, any strategy can also run as a <b>trial</b> with fake money, or <b>alert you</b>: a Mac
+    notification and a pre-filled ticket you place or dismiss. Trials never run on live. Each strategy runs on its own
+    timeframe, once per completed bar, through your limits and the kill switch.</p>
   <div id="auto"><div class="empty">loading…</div></div>
+</div>
+
+<div class="card">
+  <div class="row"><h3 style="margin:0">Results by strategy</h3><span class="spacer"></span><span class="note">complete trades, entry to exit, after fees</span></div>
+  <div id="results" style="margin-top:6px"><div class="empty">loading…</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Trades on Delta <span class="note">(recent fills, newest first)</span></h3>
+  <div id="fills"><div class="empty">loading…</div></div>
 </div>
 
 <div class="card">

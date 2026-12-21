@@ -578,6 +578,16 @@ def delta_limits():
         return jsonify(error=str(e)), 400
 
 
+@app.get("/delta/api/fills")
+def delta_fills():
+    if (bad := _delta_guard()):
+        return bad
+    try:
+        return jsonify(items=delta_engine.fills(_env()))
+    except DeltaError as e:
+        return jsonify(error=str(e)), 502
+
+
 @app.get("/delta/api/auto")
 def delta_auto_state():
     if (bad := _delta_guard()):
@@ -592,9 +602,155 @@ def delta_auto_set():
     j = request.get_json(silent=True) or {}
     try:
         return jsonify(auto=delta_auto.set_auto(_env(j), str(j.get("strategy", "")), str(j.get("market", "")),
-                                                bool(j.get("on"))))
+                                                bool(j.get("on")), trial=bool(j.get("trial")),
+                                                mode=str(j.get("mode") or "auto")))
     except ValueError as e:
         return jsonify(error=str(e)), 400
+
+
+@app.get("/delta/api/trades")
+def delta_trades():
+    if (bad := _delta_guard()):
+        return bad
+    try:
+        return jsonify(delta_engine.trades(_env()))
+    except DeltaError as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.get("/delta/api/signals")
+def delta_signals():
+    if (bad := _delta_guard()):
+        return bad
+    return jsonify(items=delta_auto.signals(_env()))
+
+
+@app.post("/delta/api/signals/<sid>")
+def delta_signal_act(sid):
+    if (bad := _delta_guard()):
+        return bad
+    j = request.get_json(silent=True) or {}
+    try:
+        r = delta_auto.take_signal(_env(j), sid, place=j.get("action") == "place", risk_usd=j.get("risk_usd"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 409
+    return jsonify(r)
+
+
+# ---------------------------------------------------------------- strategy builder
+# Make strategies without code, upload Python, convert Pine Script; test any of them on the six markets.
+from builder import files as sb_files, markets as sb_markets, pine as sb_pine, rules as sb_rules  # noqa: E402
+
+
+@app.get("/builder")
+def builder_page():
+    return render_template("builder.html", page="builder")
+
+
+@app.get("/builder/api/vocab")
+def builder_vocab():
+    return jsonify(timeframes=list(sb_rules.TIMEFRAMES), ops=list(sb_rules.OPS), labels=sb_rules.LABEL,
+                   with_n=list(sb_rules.WITH_N), plain=list(sb_rules.PLAIN), price=list(sb_rules.PRICE),
+                   markets=list(sb_markets.PAIRS))
+
+
+@app.get("/builder/api/mine")
+def builder_mine():
+    from lab import registry
+    meta = {s["key"]: s for s in registry.list_strategies()}
+    out = []
+    for f in sb_files.mine():
+        m = meta.get(f["key"], {})
+        out.append({**f, "name": m.get("name", f["key"]), "description": m.get("description", ""),
+                    "error": m.get("error"), "results": sb_markets.get(f["key"])})
+    return jsonify(items=out)
+
+
+@app.get("/builder/api/spec/<key>")
+def builder_spec(key):
+    try:
+        return jsonify(spec=sb_files.load_spec(key))
+    except ValueError as e:
+        return jsonify(error=str(e)), 404
+
+
+@app.post("/builder/api/preview")
+def builder_preview():
+    if (bad := _delta_guard()):
+        return bad
+    try:
+        spec = sb_rules.validate((request.get_json(silent=True) or {}).get("spec"))
+        return jsonify(spec=spec, description=sb_rules.describe(spec))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/builder/api/save")
+def builder_save():
+    if (bad := _delta_guard()):
+        return bad
+    try:
+        return jsonify(sb_files.save_spec((request.get_json(silent=True) or {}).get("spec")))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+
+
+@app.post("/builder/api/upload")
+def builder_upload():
+    if (bad := _delta_guard()):
+        return bad
+    j = request.get_json(silent=True) or {}
+    src = str(j.get("source") or "")
+    if not src.strip():
+        return jsonify(error="paste or choose a Python file"), 400
+    try:
+        r = sb_files.save_source("upload", str(j.get("name") or ""), src, str(j.get("timeframe") or "1h"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(r), (200 if r.get("saved") else 422)
+
+
+@app.post("/builder/api/pine")
+def builder_pine():
+    if (bad := _delta_guard()):
+        return bad
+    j = request.get_json(silent=True) or {}
+    tf = str(j.get("timeframe") or "1h")
+    try:
+        conv = sb_pine.convert(str(j.get("source") or ""), str(j.get("name") or ""), tf)
+    except ValueError as e:
+        return jsonify(saved=False, problems=[str(e)]), 422
+    if not j.get("save"):
+        return jsonify(saved=False, converted=True, **conv)
+    r = sb_files.save_source("pine", conv["name"], conv["source"], tf)
+    return jsonify({**r, "warnings": conv["warnings"] + r.get("warnings", []), "ignored": conv["ignored"],
+                    "source": conv["source"]}), (200 if r.get("saved") else 422)
+
+
+@app.post("/builder/api/test/<key>")
+def builder_test(key):
+    if (bad := _delta_guard()):
+        return bad
+    from lab import registry
+    if key not in {s["key"] for s in registry.list_strategies()}:
+        return jsonify(error="no such strategy"), 404
+    return jsonify(started=sb_markets.start(key))
+
+
+@app.get("/builder/api/results/<key>")
+def builder_results(key):
+    return jsonify(sb_markets.get(key) or {})
+
+
+@app.delete("/builder/api/strategy/<key>")
+def builder_delete(key):
+    if (bad := _delta_guard()):
+        return bad
+    try:
+        sb_files.delete(key)
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True)
 
 
 if __name__ == "__main__":
