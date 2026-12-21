@@ -33,6 +33,8 @@
     if (ex === 'NSE' || ex === 'BSE') return `${ex}:${s}`;
     // Keep the prefix: bare GOLD / SILVER mean international spot to Tiyaa, MCX:GOLD the MCX contract.
     if (ex === 'MCX') return `MCX:${s}`;
+    // Gold and silver quoted in USDT (HeatCharting, Binance futures) are the metal against the dollar.
+    if (/^X(AU|AG)USDT?$/.test(s)) return s.slice(0, 6);
     if (FX_EX.includes(ex)) return s;
     if (CRYPTO_EX.includes(ex)) {
       if (ex.startsWith('DELTA')) return s.endsWith('.P') ? s : `${s}.P`;
@@ -65,6 +67,7 @@
     return { tf: best[0], exact: best[1] === min, chart: LABEL(min) };
   }
 
+  const HEAT_OK = /^(?:BTC|ETH|SOL|BNB|XRP|DOGE|ADA|AVAX|LINK|DOT|LTC|TRX|XAU)USDT(?:\.P)?$/;
   const KNOWN = /\b(BANKNIFTY|FINNIFTY|MIDCPNIFTY|NIFTY|SENSEX|BANKEX|INDIAVIX|CRUDEOIL[M]?|NATURALGAS|GOLDM?|SILVERM?|(?:BTC|ETH|SOL|BNB|XRP|DOGE|ADA|AVAX|LINK|DOT|LTC|MATIC|TRX)(?:USDT|USD)(?:\.P)?|(?:EUR|GBP|AUD|NZD|USD|XAU|XAG)(?:USD|JPY|CHF|CAD|INR))\b/;
 
   // Works for any site from the tab's address and title alone.
@@ -92,8 +95,7 @@
       }
       const fo = p.match(/\/(?:options|futures)\/([a-z0-9-]+)/);
       if (fo) { const k = fo[1].replace(/-/g, '').toUpperCase(); if (INDEX[k]) return out(INDEX[k]); }
-      const ch = p.match(/\/charts\/(?:stocks|indices|fno)\/([A-Z0-9&-]+)/i);
-      if (ch) return out(`NSE:${ch[1]}`);
+      // Groww stock pages are named by company (reliance-industries-ltd), not ticker: the chart itself is read instead.
     }
     if (h.endsWith('binance.com')) {
       const m = p.match(/\/(?:trade|futures)\/([A-Z0-9]+)_?([A-Z0-9]*)/i);
@@ -120,9 +122,52 @@
       const m = (title || '').match(/\(([A-Z0-9.&]{1,15})\)/);
       if (m) return out(m[1]);
     }
+    if (h.endsWith('heatcharting.com')) {     // /chart/XAUUSDT, /chart/CF:BTCAUD
+      // Only the pairs Tiyaa has data for: the common cryptos and gold against USDT.
+      // Anything else (CF:BTCAUD ...) is named but not read, rather than guessed.
+      const m = p.match(/\/chart\/(?:[A-Z0-9]+:)?([A-Z0-9._-]+)\/?$/i);
+      if (m) {
+        const pair = m[1].toUpperCase();
+        if (HEAT_OK.test(pair)) return out(pair);
+        return { raw: pair, symbol: null, unsupported: true, tfRaw: null, site: h.replace(/^www\./, '') };
+      }
+    }
+    // Any site that puts the pair in the path: /chart/XAUUSDT (HeatCharting), /trade/BTC-USDT, /futures/ETHUSDT ...
+    const g = p.match(/\/(?:chart|charts|trade|futures|perpetual|perp|markets?)\/([A-Z0-9]{2,12}[-_/]?(?:USDT|USDC|USD|INR|PERP)(?:\.P)?)\/?$/i);
+    if (g) return out(g[1].replace(/[-_/]/g, '').toUpperCase());
     const k = (title || '').toUpperCase().match(KNOWN);
     return k ? out(k[1]) : null;
   }
 
-  self.TiyaaSym = { normalize, timeframe, fromUrlTitle, minutes };
+  // A chart's own ticker -> a name Tiyaa knows. Groww adds parts after the ticker
+  // ("NSE:RELIANCE:reliance-industries-ltd:CASH:STOCKS"); some brokers give a number.
+  function fromChartTicker(sym, ext) {
+    let s = String(sym || '').trim();
+    const parts = s.split(':');
+    if (parts.length >= 3) s = `${parts[0]}:${parts[1]}`;
+    if (!/[A-Z]/i.test(s.split(':').pop()) && ext?.name) s = ext.exchange ? `${ext.exchange}:${ext.name}` : ext.name;
+    return s || null;
+  }
+
+  // Results of tiyaaProbe from every frame of a tab -> what is on the chart.
+  // The chart's own answer wins, then a ticker-like toolbar, then the address and title.
+  function fromProbes(results, tab) {
+    const site = (() => { try { return new URL(tab?.url || '').hostname.replace(/^www\./, ''); } catch { return ''; } })();
+    const rs = (results || []).map((r) => r && r.result).filter(Boolean);
+    const pick = rs.find((r) => r.how === 'chart') || rs.find((r) => r.how === 'toolbar' && (/^[A-Z0-9._!:&-]{1,30}$/i.test(r.sym) || INDEX[r.sym.toUpperCase()]));
+    const fromTab = tab?.url ? fromUrlTitle(tab.url, tab.title) : null;
+    const use = (r) => {
+      const raw = r.how === 'chart' ? fromChartTicker(r.sym, r.ext) : r.sym.replace(/\/(USDT|USDC|USD|INR)$/, '$1');
+      const symbol = normalize(raw);
+      return symbol ? { raw, symbol, tfRaw: r.res || fromTab?.tfRaw || null, site, how: r.how } : null;
+    };
+    if (pick) { const d = use(pick); if (d) return d; }
+    if (fromTab?.unsupported) return { ...fromTab, site };
+    // The address and title, then a name read off the page itself (charts of their own).
+    if (fromTab) return { ...fromTab, tfRaw: fromTab.tfRaw || (rs.find((r) => r.top && r.res) || rs.find((r) => r.res))?.res || null, site, how: 'address' };
+    const page = rs.find((r) => r.how === 'page' && r.top) || rs.find((r) => r.how === 'page');
+    return page ? use(page) : null;
+  }
+
+  self.TiyaaSym = { normalize, timeframe, fromUrlTitle, minutes, fromChartTicker, fromProbes };
 })();

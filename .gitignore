@@ -31,3 +31,14 @@ webui/sentiment/chains/
 webui/research/data/
 logs/
 webui/costs.json
+webui/tws/signals.jsonl
+webui/tws/scored.json
+webui/tws/measured.json
+webui/pricealerts/rules.json
+webui/pricealerts/rules.tmp
+webui/pricealerts/fired.jsonl
+webui/pricealerts/fired.tmp
+# Delta trading: your limits, kill switch and order log (local only)
+webui/delta/settings.json
+webui/delta/settings.tmp
+webui/delta/orders.jsonl

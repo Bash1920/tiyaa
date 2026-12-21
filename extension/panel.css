@@ -87,3 +87,17 @@ button.side.sell.on { background: var(--down); color: #fff; }
 .tm td { padding: 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tm td.v { font-family: var(--mono); text-align: right; }
 .tm a[data-sym], #watchedit { cursor: pointer; text-decoration: underline; }
+/* minimal view */
+.sym { font-size: 18px; } .price { font: 700 18px var(--mono); }
+.row.dir { margin: 8px 0 4px; padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 14px; }
+table.tws { margin-top: 6px; }
+table.tws td { padding: 8px 3px; vertical-align: middle; }
+table.tws td.n { font-size: 12px; }
+.sig { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 800; font-size: 12px; }
+.sig.buy { background: var(--up); color: #04120a; } .sig.sell { background: var(--down); color: #fff; }
+.ago { font-size: 10px; color: var(--muted); }
+#tf { flex: none; width: auto; padding: 8px 6px; }
+.sig.big { font-size: 18px; padding: 4px 14px; margin-right: 8px; }
+.kv.big3 { gap: 10px 10px; }
+.kv.big3 .v { font-size: 18px; }
+.row .sub { margin-left: 8px; }

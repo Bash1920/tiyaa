@@ -1,7 +1,7 @@
 // Opens the side panel from the toolbar icon, and keeps the icon's badge showing
 // the sentiment lean for the instrument on each tab, even with the panel closed.
 // Talks only to the local Tiyaa web UI (localhost:5055). Read-only.
-importScripts('symbols.js');
+importScripts('symbols.js', 'probe.js');
 
 const BASE = 'http://localhost:5055';
 const FRESH_MS = 3 * 60_000;          // re-read a symbol's sentiment at most this often
@@ -56,37 +56,28 @@ async function update(tabId, symbol) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg?.type === 'tiyaa-detected' && sender.tab) update(sender.tab.id, msg.data?.symbol);
+chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'tiyaa-badge' && msg.tabId != null && msg.data) {
     cache.set(msg.data.symbol, { at: Date.now(), data: msg.data });   // the panel just read it
     paint(msg.tabId, msg.data.symbol, msg.data);
   }
 });
 
-// Sites without the content script: read the symbol from the address and title.
+// Read the chart when a tab finishes loading or changes title (most chart sites
+// put the symbol in the title), and every 5 minutes for the visible tabs.
+async function look(tab) {
+  const d = await self.tiyaaRead(tab);
+  if (d?.symbol) { if (d.symbol !== tabSym.get(tab.id)) update(tab.id, d.symbol); }
+  else if (tabSym.has(tab.id)) clear(tab.id);
+}
 chrome.tabs.onUpdated.addListener((tabId, ch, tab) => {
-  if (ch.status !== 'complete' && !ch.title) return;
-  if (!tab.url || !/^https?:/.test(tab.url)) return;
-  const d = self.TiyaaSym.fromUrlTitle(tab.url, tab.title);
-  if (d?.symbol && d.symbol !== tabSym.get(tabId)) update(tabId, d.symbol);
-  else if (!d && tabSym.has(tabId)) {
-    // Chart sites report through detect.js; leave their badge alone.
-    if (!/tradingview|zerodha|groww|upstox|dhan|binance|delta\.exchange|yahoo|investing/.test(tab.url)) clear(tabId);
-  }
+  if (ch.status === 'complete' || ch.title) look(tab);
 });
 chrome.tabs.onRemoved.addListener((tabId) => tabSym.delete(tabId));
-
-// Keep the badge current while the market moves. The worker sleeps between
-// events and forgets its maps, so re-detect the visible tab of each window.
 chrome.alarms.create('tiyaa-refresh', { periodInMinutes: 5 });
 chrome.alarms.onAlarm.addListener(async () => {
-  const tabs = await chrome.tabs.query({ active: true });
-  for (const t of tabs) {
-    if (!t.url || !/^https?:/.test(t.url)) continue;
-    let d = null;
-    try { d = await chrome.tabs.sendMessage(t.id, { type: 'tiyaa-detect' }); } catch { /* no content script here */ }
-    d = d || self.TiyaaSym.fromUrlTitle(t.url, t.title);
+  for (const t of await chrome.tabs.query({ active: true })) {
+    const d = await self.tiyaaRead(t);
     if (d?.symbol) { cache.delete(d.symbol); update(t.id, d.symbol); }
   }
 });

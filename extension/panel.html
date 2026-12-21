@@ -9,18 +9,17 @@
   <header>
     <div class="brand"><span class="gem">◆</span> Tiyaa <span class="spacer"></span><span id="conn" class="dot" title="Tiyaa web UI"></span></div>
     <form id="f" class="line">
-      <input id="sym" placeholder="Symbol: NIFTY, NSE:RELIANCE, BTCUSD…" autocomplete="off" spellcheck="false">
-      <button id="pin" type="button" class="icon" title="Pin this symbol: stop following the chart">📌</button>
+      <input id="sym" placeholder="Symbol, or open a chart" autocomplete="off" spellcheck="false">
+      <select id="tf" title="Timeframe: follows the chart"><option value="5m">5m</option><option value="15m">15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1D</option></select>
+      <button id="pin" type="button" class="icon" title="Pinned: not following the chart. Click to follow it again.">📌</button>
       <button class="primary">Read</button>
     </form>
     <div id="detected" class="detected"></div>
-    <nav id="tabs">
-      <a data-tab="sentiment" class="on">Sentiment</a><a data-tab="fno">F&amp;O</a><a data-tab="test">Test</a>
-    </nav>
   </header>
   <main id="out"></main>
-  <footer>Read-only: never places orders · data from your Tiyaa at localhost:5055 · <a id="open" href="#" target="_blank">open in Tiyaa ↗</a></footer>
+  <footer>Read-only, never places orders · <a id="open" href="#" target="_blank">full detail in Tiyaa ↗</a></footer>
   <script src="symbols.js"></script>
+  <script src="probe.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

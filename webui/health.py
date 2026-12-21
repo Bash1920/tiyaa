@@ -121,6 +121,30 @@ def checks():
         awake = False
     out.append(_check("awake", "Mac kept awake", awake, "warn",
                        "while the web UI runs (a closed lid still sleeps it)" if awake else "not kept awake: start with ./start.sh"))
+    try:
+        from pricealerts import watcher
+        s = watcher.status()
+        down = [k for k, f in s["feeds"].items() if f["stale"] or f["error"]]
+        if not s["active"]:
+            out.append(_check("alerts", "Price alerts (Delta)", True, "info", "no active alerts"))
+        else:
+            out.append(_check("alerts", "Price alerts (Delta)", s["running"] and not down, "bad",
+                               f"watching {s['active']} alert(s)" if s["running"] and not down else
+                               "watcher not running" if not s["running"] else f"no fresh Delta prices for {', '.join(down)}: alerts can't fire"))
+    except Exception as e:
+        out.append(_check("alerts", "Price alerts (Delta)", False, "warn", str(e)[:120]))
+    try:
+        from delta import engine as delta_engine
+        st, d = delta_engine.status(), delta_engine.settings("demo")
+        auto_on = sum(1 for v in d["auto"].values() if v.get("on"))
+        if not st["demo"]["keys"]:
+            out.append(_check("delta", "Delta trading", True, "info", "no demo API key"))
+        else:
+            out.append(_check("delta", "Delta trading", not d["kill"], "warn",
+                              "kill switch ON (demo): no new orders" if d["kill"] else
+                              f"demo key set · live locked · {auto_on} automatic"))
+    except Exception as e:
+        out.append(_check("delta", "Delta trading", False, "warn", str(e)[:120]))
     free = shutil.disk_usage(ROOT).free / 1e9
     out.append(_check("disk", "Disk space", free > 2, "bad", f"{free:.1f} GB free"))
     return out

@@ -67,7 +67,16 @@ def ideas():
     gold_trend = [("ema_trend", tf, {"fast": f, "slow": s}) for tf in ("4h", "1d") for f, s in ((20, 50), (50, 200))]
     funding = [("funding", "4h", {"q": q, "max_bars": mb, "mode": m, "atr_mult": 2.0})
                for q in (0.90, 0.97) for mb in (6, 18) for m in ("contrarian", "follow")]
+    pd_variants = [(None, "1h", {"atr_mult": a, "rr": rr, "filter": f})
+                   for a in (1.0, 2.0) for rr in (1.5, 3.0) for f in ("trend", "none")]
+    also = ["SOLUSDT", "XRPUSDT", "PAXGUSDT"]
     return [
+        {"key": "pd_bull", "name": "Bullish: previous-day high break (1h, busy hours)", "market": "BTCUSDT",
+         "check": "ETHUSDT", "also": also, "fee": FEE["crypto"],
+         "variants": [("pd_bull", tf, p) for _, tf, p in pd_variants]},
+        {"key": "pd_bear", "name": "Bearish: previous-day low break (1h, busy hours)", "market": "BTCUSDT",
+         "check": "ETHUSDT", "also": also, "fee": FEE["crypto"],
+         "variants": [("pd_bear", tf, p) for _, tf, p in pd_variants]},
         {"key": "btc_trend", "name": "BTC trend-following (4h, daily)", "market": "BTCUSDT", "check": "ETHUSDT",
          "fee": FEE["crypto"], "variants": btc_trend},
         {"key": "btc_funding", "name": "BTC funding-rate extremes", "market": "BTCUSDT", "check": "ETHUSDT",
@@ -154,6 +163,19 @@ def run_idea(idea, log=print):
         chk = {"market": idea["check"], "all": _m(tr2), "late": _m(l2)}
     except Exception as e:
         chk = {"market": idea["check"], "error": f"{e.__class__.__name__}: {e}"}
+    # further markets (Delta trades them all at the same cost): the picked variant, unchanged
+    also = []
+    for mk in idea.get("also", []):
+        try:
+            dfa, tra, ea, la, _ = _run(pick["strategy"], pick["tf"], pick["params"], mk, idea["fee"], idea.get("weekdays_only"))
+            pa = None
+            if len(la) >= 5:
+                ba = backtest.baseline(dfa, la, idea["fee"])
+                ma = backtest.metrics(la)
+                pa = round(float((ba["dist"] >= ma["avg_net"]).mean()), 3) if ba else None
+            also.append({"market": mk, "all": _m(tra), "late": _m(la), "p_random_beats": pa})
+        except Exception as e:
+            also.append({"market": mk, "error": f"{e.__class__.__name__}: {e}"})
     passed = (late.get("n", 0) >= 30 and late["avg_net"] > 0 and late["ci_low"] > 0
               and p_beat is not None and p_beat < 0.05)
     holds = bool(chk and chk.get("all", {}).get("avg_net", -1) > 0)
@@ -163,7 +185,7 @@ def run_idea(idea, log=print):
         f"range {late.get('ci_low', 0):+.2f}..{late.get('ci_high', 0):+.2f} coinflip p={p_beat} "
         f"| {idea['check']}: {chk.get('all', {}).get('avg_net', 'n/a')} -> {verdict}")
     return {"key": idea["key"], "name": idea["name"], "market": idea["market"], "fee": idea["fee"],
-            "picked": _clean(pick), "p_random_beats": p_beat, "check": chk, "verdict": verdict,
+            "picked": _clean(pick), "p_random_beats": p_beat, "check": chk, "also": also, "verdict": verdict,
             "variants": [_clean(r) for r in rows]}
 
 

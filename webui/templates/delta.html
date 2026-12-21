@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Delta{% endblock %}
+{% block body %}
+<div class="row" style="gap:10px;flex-wrap:wrap"><h1 style="margin:0">Delta trading</h1>
+  <span class="pill" id="envpill">Demo</span>
+  <select id="env"><option value="demo">Demo (testnet)</option><option value="live">Live (locked)</option></select>
+  <span class="spacer"></span>
+  <button id="kill" style="background:#c62828;color:#fff;border-color:#c62828">Kill switch: cancel all, close all</button>
+  <button id="resume" style="display:none">Resume trading</button></div>
+<p class="lead">Orders on your Delta Exchange India account. Every order carries its stop-loss and target on Delta,
+  so they work even if this Mac is off. Your limits below are checked again, with a fresh price, just before each
+  order. Live is locked until a strategy has passed the test and 4 weeks on demo.</p>
+<div id="banner"></div>
+
+<div class="card">
+  <div class="row"><h3 style="margin:0">Account</h3><span class="spacer"></span><span id="upd" class="note"></span></div>
+  <div id="acct" class="row" style="gap:18px;flex-wrap:wrap;margin-top:8px"><span class="note">loading…</span></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">New order</h3>
+  <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <label class="muted" style="font-size:12px">Market<br><select id="sym"></select></label>
+    <label class="muted" style="font-size:12px">Side<br>
+      <select id="side"><option value="buy">Buy (long)</option><option value="sell">Sell (short)</option></select></label>
+    <label class="muted" style="font-size:12px">Stop-loss<br><input id="stop" type="number" step="any" style="width:120px"></label>
+    <label class="muted" style="font-size:12px">Target (optional)<br><input id="target" type="number" step="any" style="width:120px"></label>
+    <label class="muted" style="font-size:12px">Risk at stop, $<br><input id="risk" type="number" step="any" style="width:90px"></label>
+    <button id="check">Check</button>
+    <button id="place" disabled>Place order</button>
+  </div>
+  <div class="note" id="now" style="margin-top:6px"></div>
+  <div id="plan" style="margin-top:8px"></div>
+  <div class="note" style="margin-top:6px">Market order. Size is worked out from your risk: the loss if the stop is hit,
+    fees both ways included (0.059% a side: Delta's 0.05% taker fee plus GST).</div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Open positions</h3>
+  <div id="pos"><div class="empty">None.</div></div>
+  <h3>Orders waiting on Delta</h3>
+  <div id="orders"><div class="empty">None.</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Your limits <span class="note">(this account)</span></h3>
+  <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end" id="limits"></div>
+  <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px" id="mkts"></div>
+  <div class="row" style="margin-top:8px;gap:8px"><button id="savelim">Save limits</button><span id="limmsg" class="note"></span></div>
+  <div class="note" style="margin-top:6px">The day starts at 05:30 IST (00:00 UTC). Once today's loss reaches the daily
+    limit, or the day's trades reach the count, no new order is sent until the next day.</div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Automatic trading</h3>
+  <p class="note" style="margin-top:0">A strategy can run on its own only after it passes Tiyaa's long-history test:
+    positive after costs on the recent 30% of history it never saw, better than coin flips, and holding on a second
+    market. It then trades through the same limits and kill switch.</p>
+  <div id="auto"><div class="empty">loading…</div></div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Order log</h3>
+  <div id="log"><div class="empty">Nothing yet.</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='delta.js') }}"></script>{% endblock %}

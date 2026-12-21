@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tiyaa",
-  "description": "Side panel for any chart: the day's levels and range to trade, a Buy/Sell trade planner, sentiment, F&O and strategy tests, from your local Tiyaa. Read-only; never places orders.",
-  "version": "2.4.1",
+  "description": "Reads the chart on any site (TradingView, Groww, Dhan, Kite, Upstox, Binance, Delta, forex brokers...) and shows TWS buy/sell entry, stop and target per timeframe with the market direction, from your local Tiyaa. Read-only; never places orders.",
+  "version": "3.1.0",
   "action": {
     "default_title": "Open Tiyaa",
     "default_icon": {
@@ -26,30 +26,10 @@
     "sidePanel",
     "storage",
     "tabs",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "host_permissions": [
-    "http://localhost:5055/*",
-    "http://127.0.0.1:5055/*"
-  ],
-  "content_scripts": [
-    {
-      "matches": [
-        "https://*.tradingview.com/*",
-        "https://kite.zerodha.com/*",
-        "https://groww.in/*",
-        "https://*.upstox.com/*",
-        "https://*.dhan.co/*",
-        "https://*.binance.com/*",
-        "https://*.delta.exchange/*",
-        "https://finance.yahoo.com/*",
-        "https://*.investing.com/*"
-      ],
-      "js": [
-        "symbols.js",
-        "detect.js"
-      ],
-      "run_at": "document_idle"
-    }
+    "<all_urls>"
   ]
 }

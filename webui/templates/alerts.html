@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block body %}
+<div class="row"><h1 style="margin:0">Price alerts</h1><span class="spacer"></span>
+  <span id="watch" class="pill">checking…</span></div>
+<p class="lead">Alerts on Delta Exchange India's traded prices, the price your orders fill at. Each one is checked
+  against Binance and carries Tiyaa's trend map at that moment: it describes the market when the level was
+  reached, not what comes next. Works while Tiyaa runs on this Mac. Tiyaa never places orders.</p>
+
+<div class="card">
+  <h3 style="margin-top:0">New alert</h3>
+  <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+    <label class="muted" style="font-size:12px">Market (Delta)<br>
+      <input id="sym" list="syms" value="BTCUSD" style="width:140px" autocomplete="off" spellcheck="false"><datalist id="syms"></datalist></label>
+    <label class="muted" style="font-size:12px">When price<br>
+      <select id="dir"><option value="rises">rises to</option><option value="falls">falls to</option></select></label>
+    <label class="muted" style="font-size:12px">Level<br><input id="level" type="number" step="any" style="width:130px"></label>
+    <label class="muted" style="font-size:12px">Alert<br>
+      <select id="rep"><option value="0">once</option><option value="1">every time</option></select></label>
+    <label class="muted" style="font-size:12px;flex:1;min-width:160px">Note (optional)<br>
+      <input id="note" maxlength="200" placeholder="e.g. previous-day high" style="width:100%"></label>
+    <button id="add">Add alert</button>
+  </div>
+  <div class="row" style="gap:8px;margin-top:10px;align-items:center">
+    <button id="daily">Add daily high / low alerts</button>
+    <span class="note">for the market above: rises to the previous day's high, falls to the previous day's low,
+      every time, reset daily at 05:30 IST (00:00 UTC) from Delta's daily candles.</span>
+  </div>
+  <div class="note" id="now" style="margin-top:6px"></div>
+  <div id="msg" class="note"></div>
+  <div class="note" style="margin-top:8px">"Every time" alerts again after price has gone back 0.1% past the level, at most once a minute.
+    <a href="#" id="ntest">Send a test notification</a> (the first one may ask you to allow notifications).</div>
+</div>
+
+<div class="card">
+  <div class="row"><h3 style="margin:0">Watching</h3><span class="spacer"></span><span id="feeds" class="note"></span></div>
+  <div id="rules"><div class="empty">No alerts set.</div></div>
+</div>
+
+<div class="card">
+  <div class="row"><h3 style="margin:0">Alerts received</h3><span class="spacer"></span><a href="#" id="clear" class="note">Clear</a></div>
+  <div id="fired"><div class="empty">None yet.</div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='alerts.js') }}"></script>{% endblock %}

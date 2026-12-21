@@ -46,32 +46,30 @@ Extension: `chrome://extensions` → Developer mode → **Load unpacked** → `e
 
 ## The side panel
 
-Click the Tiyaa icon. The panel follows the chart in the active tab (TradingView, Kite, Groww, Upstox,
-Dhan, Binance, Delta, Yahoo, Investing; elsewhere it reads the tab title) and maps it to Tiyaa's names
-(`NSE:NIFTY1!` → `NIFTY`, `MCX:GOLD1!` → MCX gold, `OANDA:XAUUSD` → spot gold). Three tabs:
+Click the Tiyaa icon. The panel reads the chart in the active tab on **any site**: it asks the chart
+itself for its ticker and interval, which works on every site built on TradingView's charting library
+(TradingView, Groww, Dhan, Kite, Upstox, Fyers, Angel One, Delta, Binance and most forex brokers), and
+falls back to the tab's address and title elsewhere (HeatCharting: `/chart/XAUUSDT`, with the interval read from its selected button; only BTC, ETH, SOL, BNB, XRP, DOGE, ADA, AVAX, LINK, DOT, LTC, TRX and gold against USDT are read there, other pairs show as not covered), then to the instrument name shown at the top of the page (`extension/probe.js`). It checks every 2 seconds,
+so changing the symbol or interval inside the chart is picked up. Option and futures charts use the
+underlying. Typing another symbol pins the panel (📌); click 📌 to follow the chart again.
 
-- **Sentiment**
-  - **Range to trade** and where price sits in it, the expected day range (ATM straddle, VIX or ¾ of
-    the daily ATR), OI walls, opening range, VWAP.
-  - **Plan a trade**: press ▲ Buy or ▼ Sell for the direction you read on your chart. Entry (now), a
-    stop just beyond the nearest level behind price, target 1 and target 2 at the next levels inside
-    the expected range, and a verdict on R:R after costs: Take (1.5+), Marginal (1 to 1.5), Skip.
-  - **Confirmation** under each plan: the win rate it needs to break even after costs,
-    `(1 + cost) / (R:R + 1)`, next to the win rate similar plans achieved (same instrument and side,
-    R:R in the same band) when the planner's rules are replayed on the last 60 days of 15-minute
-    candles, plus your own scored plans. Go = beats it by 2+ standard errors and made money on
-    average; Weak = beats it by less; Hold = within 1 standard error; Avoid = below it; under 30
-    similar plans = not enough history (`webui/sentiment/confirm.py`).
-  - **Lean**: a count of the readings (option writing, PCR, futures build-up, India VIX, opening
-    range, VWAP, trend on 15m/1h/1d), each with its direction. Not a forecast. It shows how often the
-    lean and each price reading matched the next hour's move, replayed on the last 60 days and from
-    your live log.
-  - **Sentiment call**: the lean turned into a Buy/Sell (lean of 2+ and a Take plan). Hidden until it
-    has 30+ trades (replayed or live) with an average profit 2+ standard errors above zero.
-- **F&O**: PCR, OI walls, max pain, straddle, futures build-up (NSE/BSE F&O).
-- **Test**: the Strategy Lab's strategies on the chart's timeframe, with the test summary.
+One screen, nothing else: the instrument and its price, the **market direction** (the sentiment lean),
+and, for the chart's timeframe only (5m, 15m, 1h, 4h or daily: the nearest one if the chart's is another, or pick it in the panel), the TWS Scalping signal (BUY / SELL on the bar just closed, otherwise
+the side it is on and since when), **entry**, **stop** (the TWS line) and **target** (2R from the entry, or the
+sentiment's range edge if it comes first). Everything else (sentiment readings, trend map, planner, F&O, tests, the TWS live record)
+is in the web UI at localhost:5055.
 
-The toolbar badge shows the lean (▲ / ▼ / –) per tab. 📌 stops the panel following the chart.
+The extension needs permission to read all sites (to find the chart); it sends only the symbol to your
+local Tiyaa and nothing anywhere else.
+
+**TWS Scalping** (`webui/lab/utbot.py`, `webui/tws/`): the trader's UT Bot indicator (key 1, ATR 10)
+ported line for line from its Pine script, on completed bars of the chart's own feed (NSE 1h and 4h
+built from 15m bars starting 09:15, as TradingView draws them). While the web UI runs, every 5m, 15m and
+1h signal is logged to `webui/tws/signals.jsonl` (git-ignored) for NIFTY and BANKNIFTY in the NSE
+session and for any instrument opened in the panel, with the sentiment lean at that moment, and scored
+by the Strategy Lab's rules in R after costs. Routes: `/tws/api/<symbol>` (signals, past-data result),
+`/tws/api/<symbol>/live` (the live paper record). Also a Strategy Lab strategy, "TWS Scalping (UT Bot)".
+Measured on past data it loses after costs on 5m, 15m and 1h on every market tested.
 
 **Option-chain history** (git-ignored, `webui/sentiment/chains/NIFTY-2026-12.jsonl` and so on): while the
 web UI runs, every 15 minutes of the NSE session (09:15-15:30 IST) it saves NIFTY's and BANKNIFTY's
@@ -128,6 +126,38 @@ Donchian breakout, EMA trend, RSI-2 pullback, Bollinger re-entry, London breakou
 breakout (tested 9 Dec 2026 and not shown to work; see DEVELOPMENT.md). Each test has a
 **test summary** (`webui/lab/summary.py`); **AI write-up** rewords it with Groq if `GROQ_API_KEY` is in
 `backend/.env`, flagging any number not in the test.
+
+### Price alerts (Delta Exchange India)
+
+`http://localhost:5055/alerts`: "BTCUSD rises to / falls to a level", once or every time, on Delta Exchange
+India's traded prices (public API, no key). `webui/pricealerts/watcher.py` reads each watched market's last
+50 trades every 2 seconds and uses the highest and lowest since the last read, so spikes between reads count;
+if trades were missed, Delta's 1-minute candles fill the gap. Each alert is checked against Binance's USDT
+perpetual (marked CHECK if Binance stayed more than 0.3% short), carries the trend map, and arrives as a
+macOS notification. Measured 21 Dec 2026: Delta and Binance BTC perpetuals agree to a median 0.001% on 5m
+candles; 13 of 2,015 candles differed by more than 0.1%, all fast spikes. Works only while the web UI runs.
+Rules: `webui/pricealerts/rules.json`; history: `fired.jsonl` (both git-ignored). Read-only.
+
+### Delta trading (demo now; live locked)
+
+`http://localhost:5055/delta` places orders on your Delta Exchange India account. Keys go in
+`backend/.env` as `DELTA_DEMO_API_KEY` / `DELTA_DEMO_API_SECRET` (and later `DELTA_LIVE_...`), which you
+fill in yourself; Tiyaa never prints them.
+
+- **Order ticket:** market, buy or sell, stop-loss (required), target, and the dollars you accept to lose
+  at the stop. Tiyaa works out the size (fees both ways included, 0.059% a side) and shrinks it to fit
+  your size limit. Each order is a market order with its stop-loss and target attached on Delta (a
+  bracket), so they work with this Mac off. If Delta does not show the stop within 4 seconds of the fill,
+  Tiyaa closes the position.
+- **Limits** (per account, on the page): loss per trade, size per trade, loss per day, trades per day,
+  leverage, open positions, allowed markets. One position per market. The day starts 05:30 IST.
+- **Kill switch:** cancels every open order, closes every position, and blocks new orders until Resume.
+- **Automatic trading:** runs a Strategy Lab strategy on Delta's 1h candles through the same limits, but
+  can be switched on only for a strategy whose long-history test says "passes". None has yet.
+- **Live is locked** in code (`LIVE_LOCKED` in `webui/delta/engine.py`) until a strategy has passed the test
+  and four weeks on demo.
+- Every decision is logged to `webui/delta/orders.jsonl`; limits are in `webui/delta/settings.json`
+  (both git-ignored). Order routes accept only JSON from Tiyaa's own page.
 
 ## Backend API (read-only)
 

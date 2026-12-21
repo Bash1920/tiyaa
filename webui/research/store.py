@@ -24,7 +24,8 @@ import requests
 
 DIR = Path(__file__).resolve().parent / "data"
 UA = {"User-Agent": "Mozilla/5.0"}
-SPOT = {"BTCUSDT": "2017-08-01", "ETHUSDT": "2017-08-01", "PAXGUSDT": "2020-08-01"}
+SPOT = {"BTCUSDT": "2017-08-01", "ETHUSDT": "2017-08-01", "PAXGUSDT": "2020-08-01",
+        "SOLUSDT": "2020-08-11", "XRPUSDT": "2018-05-04"}
 TFS = ("15m", "1h", "4h", "1d")
 TF_MS = {"15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
 FUNDING = ("BTCUSDT", "ETHUSDT")
